@@ -788,4 +788,135 @@ function zip(name,u8){const n=new TextEncoder().encode(name),c=crc(u8),L=u8.leng
  e.setUint32(0,0x06054b50,true);e.setUint16(8,1,true);e.setUint16(10,1,true);e.setUint32(12,46+n.length,true);e.setUint32(16,30+n.length+L,true);
  return new Blob([h,n,u8,d,n,e],{type:'application/zip'})}
 
-/* ---------- importar modelos (OBJ, STL, PLY,
+/* ---------- importar modelos (OBJ, STL, PLY, GLB, GLTF) ---------- */
+function weld(P,F){const mn=[1e18,1e18,1e18],mx=[-1e18,-1e18,-1e18];F.forEach(f=>f.forEach(i=>{for(let k=0;k<3;k++){const c=P[i*3+k];if(c<mn[k])mn[k]=c;if(c>mx[k])mx[k]=c}}));
+ const dg=Math.hypot(mx[0]-mn[0],mx[1]-mn[1],mx[2]-mn[2])||1,eps=dg*1e-5,map=new Map(),rm=new Map(),v=[];
+ const vid=i=>{let r=rm.get(i);if(r!==undefined)return r;const x=P[i*3],y=P[i*3+1],z=P[i*3+2],key=Math.round(x/eps)+','+Math.round(y/eps)+','+Math.round(z/eps);let id=map.get(key);if(id===undefined){id=v.length;v.push([x,y,z]);map.set(key,id)}rm.set(i,id);return id};
+ const f=[];F.forEach(a=>{if(a.some(i=>!(i>=0)||P[i*3+2]===undefined))return;const g=a.map(vid).filter((x,j,b)=>x!=b[(j+1)%b.length]);if(g.length>2&&new Set(g).size==g.length)f.push(g)});
+ return{v,f,m:f.map(()=>'plastic'),uv:null}}
+function parseOBJ(t){const V=[],groups=new Map();let cur='obj';
+ for(const ln of t.split(/\r?\n/)){if(ln[0]=='v'&&ln[1]==' '){const p=ln.trim().split(/\s+/);V.push(+p[1],+p[2],+p[3])}
+  else if(ln[0]=='f'&&ln[1]==' '){const n=V.length/3,idx=ln.trim().split(/\s+/).slice(1).map(x=>{const i=parseInt(x);return i<0?n+i:i-1});if(!groups.has(cur))groups.set(cur,[]);groups.get(cur).push(idx)}
+  else if((ln[0]=='o'||ln[0]=='g')&&ln[1]==' ')cur=ln.slice(2).trim()||'obj'}
+ let parts=[...groups.entries()].map(([name,F])=>({name,P:V,F,color:'#d1d5db'}));if(parts.length>60)parts=[{name:'obj',P:V,F:parts.flatMap(p=>p.F),color:'#d1d5db'}];return parts}
+function parseSTL(buf){const dv=new DataView(buf),P=[];
+ if(buf.byteLength>84&&84+dv.getUint32(80,true)*50==buf.byteLength){const n=dv.getUint32(80,true);for(let i=0;i<n;i++){const o=84+i*50+12;for(let k=0;k<9;k++)P.push(dv.getFloat32(o+k*4,true))}}
+ else{const t=new TextDecoder().decode(buf),re=/vertex\s+(\S+)\s+(\S+)\s+(\S+)/g;let m;while(m=re.exec(t))P.push(+m[1],+m[2],+m[3])}
+ const F=[];for(let i=0;i+2<P.length/3;i+=3)F.push([i,i+1,i+2]);return[{name:'stl',P,F,color:'#d1d5db'}]}
+function parsePLY(buf){const u=new Uint8Array(buf),s=new TextDecoder().decode(u.subarray(0,Math.min(u.length,6000))),e=s.indexOf('end_header');if(e<0)throw new Error('PLY inválido');const hl=s.indexOf('\n',e)+1,H=s.slice(0,e).split(/\r?\n/);
+ let fmt='ascii';const els=[];let cur=null;H.forEach(l=>{const w=l.trim().split(/\s+/);if(w[0]=='format')fmt=w[1];else if(w[0]=='element'){cur={n:w[1],c:+w[2],p:[]};els.push(cur)}else if(w[0]=='property'&&cur)cur.p.push(w[1]=='list'?{list:true,ct:w[2],it:w[3],name:w[4]}:{t:w[1],name:w[2]})});
+ if(fmt=='binary_big_endian')throw new Error('PLY big-endian não suportado');
+ const P=[],F=[],SZ={char:1,int8:1,uchar:1,uint8:1,short:2,int16:2,ushort:2,uint16:2,int:4,int32:4,uint:4,uint32:4,float:4,float32:4,double:8,float64:8},dv=new DataView(buf);let off=hl,tok=null,ti=0;
+ if(fmt=='ascii')tok=new TextDecoder().decode(u.subarray(hl)).split(/\s+/).filter(Boolean);
+ const rd=t=>{if(tok)return +tok[ti++];let v;switch(t){case'char':case'int8':v=dv.getInt8(off);break;case'uchar':case'uint8':v=dv.getUint8(off);break;case'short':case'int16':v=dv.getInt16(off,true);break;case'ushort':case'uint16':v=dv.getUint16(off,true);break;case'int':case'int32':v=dv.getInt32(off,true);break;case'uint':case'uint32':v=dv.getUint32(off,true);break;case'float':case'float32':v=dv.getFloat32(off,true);break;default:v=dv.getFloat64(off,true)}off+=SZ[t];return v};
+ els.forEach(el=>{for(let i=0;i<el.c;i++){const o={};el.p.forEach(p=>{if(p.list){const n=rd(p.ct),a=[];for(let k=0;k<n;k++)a.push(rd(p.it));o[p.name]=a}else o[p.name]=rd(p.t)});if(el.n=='vertex')P.push(o.x,o.y,o.z);else if(el.n=='face'){const a=o.vertex_indices||o.vertex_index;if(a)F.push(a)}}});
+ return[{name:'ply',P,F,color:'#d1d5db'}]}
+function parseGLTF(data,done){if(!THREE.GLTFLoader){done(null,new Error('GLTFLoader indisponível'));return}
+ new THREE.GLTFLoader().parse(data,'',g=>{g.scene.updateMatrixWorld(true);const parts=[],v=new V3();g.scene.traverse(o=>{if(o.isMesh&&o.geometry&&o.geometry.attributes.position){const pos=o.geometry.attributes.position,ix=o.geometry.index,P=[];for(let i=0;i<pos.count;i++){v.fromBufferAttribute(pos,i).applyMatrix4(o.matrixWorld);P.push(v.x,v.y,v.z)}
+  const F=[],n=ix?ix.count:pos.count;for(let i=0;i+2<n;i+=3)F.push(ix?[ix.getX(i),ix.getX(i+1),ix.getX(i+2)]:[i,i+1,i+2]);const mt=Array.isArray(o.material)?o.material[0]:o.material;parts.push({name:o.name||'malha',P,F,color:mt&&mt.color?'#'+mt.color.getHexString():'#d1d5db'})}});done(parts)},e=>done(null,e||new Error('inválido')))}
+function detect(t){const h=t.trimStart().slice(0,20).toLowerCase();if(h.startsWith('ply'))return parsePLY(new TextEncoder().encode(t).buffer);if(h.startsWith('solid')&&/vertex/.test(t))return parseSTL(new TextEncoder().encode(t).buffer);return parseOBJ(t)}
+async function readModel(name,buf){const ext=(name.split('?')[0].split('.').pop()||'').toLowerCase();
+ if(ext=='glb'||ext=='gltf')return new Promise((res,rej)=>parseGLTF(ext=='gltf'?new TextDecoder().decode(buf):buf,(p,e)=>e?rej(new Error('GLB/GLTF inválido (o glTF precisa ter tudo embutido)')):res(p)));
+ if(ext=='stl')return parseSTL(buf);if(ext=='ply')return parsePLY(buf);if(ext=='obj')return parseOBJ(new TextDecoder().decode(buf));return detect(new TextDecoder().decode(buf))}
+function importParts(parts,opt){parts=(parts||[]).filter(p=>p.F&&p.F.length);if(!parts.length)throw new Error('Nenhuma malha encontrada');let tot=0;parts.forEach(p=>tot+=p.F.length);if(tot>60000)throw new Error('Malha muito pesada ('+tot+' faces). O limite é 60000.');
+ const Ps=[...new Set(parts.map(p=>p.P))];if(opt.zup)Ps.forEach(P=>{for(let i=0;i<P.length;i+=3){const y=P[i+1];P[i+1]=P[i+2];P[i+2]=-y}});
+ const mn=[1e18,1e18,1e18],mx=[-1e18,-1e18,-1e18];parts.forEach(p=>p.F.forEach(f=>f.forEach(i=>{for(let k=0;k<3;k++){const c=p.P[i*3+k];if(c<mn[k])mn[k]=c;if(c>mx[k])mx[k]=c}})));
+ const sz=Math.max(mx[0]-mn[0],mx[1]-mn[1],mx[2]-mn[2])||1,sc=opt.fit?2/sz:1,cx=(mn[0]+mx[0])/2,cz=(mn[2]+mx[2])/2;
+ Ps.forEach(P=>{for(let i=0;i<P.length;i+=3){P[i]=(P[i]-cx)*sc;P[i+1]=(P[i+1]-mn[1])*sc;P[i+2]=(P[i+2]-cz)*sc}});
+ const objs=parts.map(p=>{const o=mkObj(weld(p.P,p.F),p.color||'#d1d5db');o.name=String(p.name||'Obj').replace(/\s+/g,'_').slice(0,30);root.add(o);return o});
+ push({u:()=>objs.forEach(o=>root.remove(o)),r:()=>objs.forEach(o=>root.add(o))});setSel(objs[objs.length-1]);frameAll(false);if(tot>15000)toast('Malha pesada: a edição pode ficar lenta');return objs.length}
+function openImport(){const b=modal(`<div class="h">Importar modelo</div><div class="note">Formatos: OBJ, STL, PLY, GLB e GLTF (com tudo embutido). Texturas do arquivo não são importadas: use Paint e Materiais.</div>
+ <button class="bt ac" id="if">Escolher arquivo</button><div class="note">Ou cole o conteúdo (OBJ, PLY ou STL em texto):</div><textarea id="it" placeholder="v 0 0 0&#10;v 1 0 0&#10;..."></textarea><button class="bt" id="ip">Importar texto colado</button>
+ <div class="note">Ou use um link direto (GitHub raw, por exemplo):</div><div class="row" style="flex-wrap:nowrap"><input type="text" id="iu" placeholder="https://.../modelo.glb" style="flex:1"><button class="bt" id="ig" style="flex:none;min-width:110px">Baixar e importar</button></div>
+ <div class="row"><button class="chip on" id="ifit">Ajustar tamanho (2 unidades)</button><button class="chip" id="iz">Z é para cima</button></div><div class="note" id="is"></div><button class="bt" id="ix">Fechar</button>`);
+ const q=x=>b.querySelector(x),say=t=>q('#is').textContent=t;[q('#ifit'),q('#iz')].forEach(el=>el.onclick=()=>el.classList.toggle('on'));
+ const opts=()=>({fit:q('#ifit').classList.contains('on'),zup:q('#iz').classList.contains('on')});
+ const run=async(name,buf)=>{say('Lendo...');try{const parts=await readModel(name,buf),n=importParts(parts,opts());closeModal();toast('Importado: '+n+' objeto(s)')}catch(e){say('Erro: '+((e&&e.message)||e))}};
+ const fi=document.createElement('input');fi.type='file';fi.accept='.obj,.stl,.ply,.glb,.gltf,.txt';fi.onchange=async()=>{const f=fi.files[0];if(f)run(f.name,await f.arrayBuffer())};
+ q('#if').onclick=()=>fi.click();
+ q('#ip').onclick=()=>{const t=q('#it').value;if(!t.trim()){say('Cole o conteúdo primeiro.');return}run('colado.txt',new TextEncoder().encode(t).buffer)};
+ q('#ig').onclick=async()=>{const u=q('#iu').value.trim();if(!u)return;say('Baixando...');let buf;try{const r=await fetch(u);if(!r.ok)throw 0;buf=await r.arrayBuffer()}catch(e){say('Não foi possível baixar. O servidor precisa permitir CORS (raw.githubusercontent.com permite).');return}run(u,buf)};
+ q('#ix').onclick=closeModal}
+
+/* ---------- places salvos (IndexedDB) + auto-save ---------- */
+const DB={db:null,
+ open(){return new Promise((res,rej)=>{if(!window.indexedDB)return rej();const r=indexedDB.open('mm3d',1);r.onupgradeneeded=()=>r.result.createObjectStore('p',{keyPath:'id'});r.onsuccess=()=>{this.db=r.result;res()};r.onerror=()=>rej(r.error)})},
+ req(mode,fn){return new Promise((res,rej)=>{const r=fn(this.db.transaction('p',mode).objectStore('p'));r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})},
+ put(v){return this.req('readwrite',s=>s.put(v))},all(){return this.req('readonly',s=>s.getAll())},get(id){return this.req('readonly',s=>s.get(id))},del(id){return this.req('readwrite',s=>s.delete(id))}};
+function serialize(){const wm={};root.children.forEach(o=>o.userData.pm.m.forEach(k=>{if(MATS[k]&&MATS[k].w&&WEB[k]&&!wm[k])wm[k]={d:MATS[k],u:WEB[k].toDataURL('image/jpeg',.9)}}));return{wm,objs:root.children.map(o=>{const u=o.userData,pm=u.pm;return{n:o.name,pm:{v:pm.v,f:pm.f,m:pm.m,uv:u.tex?pm.uv:null},p:o.position.toArray(),q:o.quaternion.toArray(),s:o.scale.toArray(),col:u.col,sm:!!u.smooth,sh:u.sh||{}}})}}
+function thumb(){const g=G.visible,ov=OV.visible,gr=grid.visible;G.visible=false;OV.visible=false;R.render(scene,cam);const c=document.createElement('canvas');c.width=240;c.height=150;const x=c.getContext('2d'),s=R.domElement,ar=240/150;let sw=s.width,sh=s.height;if(sw/sh>ar)sw=sh*ar;else sh=sw/ar;
+ x.fillStyle='#14171c';x.fillRect(0,0,240,150);x.drawImage(s,(s.width-sw)/2,(s.height-sh)/2,sw,sh,0,0,240,150);G.visible=g;OV.visible=ov;grid.visible=gr;return c.toDataURL('image/jpeg',.6)}
+const toBlob=c=>new Promise(r=>c.toBlob(b=>r(b),'image/png'));
+async function saveNow(){if(!cur||loading||!DB.db)return;dirty=false;try{const data=JSON.parse(JSON.stringify(serialize())),tex=await Promise.all(root.children.map(o=>o.userData.tex?toBlob(o.userData.cx.canvas):null));
+ await DB.put({id:cur.id,name:cur.name,updated:Date.now(),thumb:thumb(),data,tex});$('#sv').textContent='Salvo'}catch(e){dirty=true;$('#sv').textContent='Erro'}}
+setInterval(()=>{if(dirty)saveNow()},3000);
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&dirty)saveNow()});addEventListener('pagehide',()=>{if(dirty)saveNow()});
+function clearScene(){S.sel=null;S.vs=new Set();S.mode='obj';S.sheet=false;root.children.slice().forEach(o=>{root.remove(o);o.geometry.dispose();if(o.userData.tex)o.userData.tex.dispose()});US.length=RS.length=PC.length=0;updOv();updG();renderShader()}
+async function loadRec(rec){loading=true;clearScene();cur={id:rec.id,name:rec.name};
+ if(rec.data.wm)for(const k in rec.data.wm){try{await regWeb(k,rec.data.wm[k])}catch(e){}}
+ for(let i=0;i<rec.data.objs.length;i++){const d=rec.data.objs[i],pm=cl({v:d.pm.v,f:d.pm.f,m:d.pm.m,uv:d.pm.uv}),o=mkObj(pm,d.col);o.name=d.n;o.userData.smooth=d.sm;o.userData.sh=d.sh||{};syncAll(o);o.position.fromArray(d.p);o.quaternion.fromArray(d.q);o.scale.fromArray(d.s);
+  const bl=rec.tex&&rec.tex[i];if(bl&&pm.uv){try{const im=await createImageBitmap(bl),c=document.createElement('canvas');c.width=im.width;c.height=im.height;c.getContext('2d').drawImage(im,0,0);texFromCanvas(o,c)}catch(e){}}
+  build(o);root.add(o)}
+ oc=root.children.length+100;frameAll(true);loading=false;dirty=false;ui();renderCtx();renderShader();$('#sv').textContent='Salvo'}
+function newScene(){clearScene();const m=mkObj(MK.cube(),'#d1d5db');m.position.set(0,.5,0);root.add(m);setSel(m)}
+
+/* ---------- modelos prontos ---------- */
+function put(pm,x,y,z,col,mat,fn){const m=mkObj(pm,col||'#d1d5db');m.position.set(x,y,z);if(mat)pm.m=pm.f.map((_,i)=>(fn?fn(i,pm):mat));root.add(m);fin(m);return m}
+const TPL={
+ 'Barril':(x=0,z=0)=>{put(mkLathe(barrelProf,16),x,.6,z,'#8b5a2b','wood',i=>i<128&&[1,6].includes(Math.floor(i/16))?'iron':'wood')},
+ 'Caixa':(x=0,z=0)=>{put(mkBox(1.1,1.1,1.1),x,.55,z,'#8b5a2b','wood');put(mkBox(1.16,.12,1.16),x,.2,z,'#777777','iron');put(mkBox(1.16,.12,1.16),x,.9,z,'#777777','iron')},
+ 'Árvore':(x=0,z=0)=>{put(mkCyl(.18,1.4,10),x,.7,z,'#8b5a2b','wood');put(mkSphere(.85,14,9),x,1.9,z,'#3f8f3a','grass');put(mkSphere(.55,12,8),x+.5,1.5,z+.2,'#3f8f3a','grass')},
+ 'Cabana':(x=0,z=0)=>{put(mkBox(2.2,1.2,1.8),x,.6,z,'#888888','stone');const r=put(mkCone(1.7,.9,4),x,1.65,z,'#a14a3a','brick');r.rotation.y=Math.PI/4;put(mkBox(.4,.8,.06),x,.4,z+.92,'#8b5a2b','wood');put(mkBox(.5,.4,.06),x+.7,.7,z+.92,'#cfe9f7','glass');put(mkBox(.3,.7,.3),x-.7,1.9,z-.3,'#888888','stone')},
+ 'Chão':(x=0,z=0)=>{put(mkBox(8,.1,8),x,-.05,z,'#3f8f3a','grass')}};
+const SEEDS=[['Barril',()=>TPL.Barril()],['Caixa',()=>TPL.Caixa()],['Árvore',()=>{TPL.Chão();TPL.Árvore()}],['Cabana',()=>{TPL.Chão();TPL.Cabana()}],['Vila de exemplo',()=>{TPL.Chão();TPL.Cabana(0,0);TPL.Árvore(3,1);TPL.Barril(-2,1.8);TPL.Caixa(-3.2,.8)}]];
+async function seed(){for(const[n,fn]of SEEDS){loading=true;clearScene();fn();frameAll(true);const id='s'+Date.now()+Math.random().toString(36).slice(2,6);cur={id,name:n};loading=false;await saveNow();await new Promise(r=>setTimeout(r,20))}clearScene();cur=null}
+
+/* ---------- menu inicial (Play / Places) ---------- */
+function fdate(t){const d=new Date(t);return d.toLocaleDateString('pt-BR')+' '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}
+async function renderHome(){const h=$('#home');let list=[];try{list=await DB.all()}catch(e){}list.sort((a,b)=>b.updated-a.updated);
+ h.innerHTML=`<div class="hh"><h1>Mini Modeler 3D</h1><button class="big" id="hp">${ic(I.play)}Play</button><button class="big alt" id="hn">${ic(I.plus)}Novo place</button></div><div class="note" style="margin-top:6px">Tudo é salvo sozinho neste aparelho. Toque em Play para continuar de onde parou.</div><div class="sec">Meus places</div><div class="grid" id="hg"></div>`;
+ const g=h.querySelector('#hg');list.forEach(r=>{const c=document.createElement('div');c.className='card';c.innerHTML=`<img src="${r.thumb||''}" alt=""><div class="nm">${esc(r.name)}</div><div class="dt">${fdate(r.updated)} · ${r.data.objs.length} obj</div><button class="x">${ic(I.x)}</button>`;
+  c.onclick=()=>openPlace(r.id);c.querySelector('.x').onclick=ev=>{ev.stopPropagation();askYes('Excluir "'+r.name+'"?','Excluir',async()=>{try{await DB.del(r.id)}catch(e){}renderHome()})};g.appendChild(c)});
+ h.querySelector('#hp').onclick=()=>list.length?openPlace(list[0].id):newPlace('Meu place');
+ h.querySelector('#hn').onclick=()=>askText('Nome do novo place','Meu place','Criar',v=>newPlace(v||'Meu place'))}
+async function goHome(){if(dirty)await saveNow();$('#home').classList.add('on');renderHome()}
+async function openPlace(id){const rec=await DB.get(id);if(!rec){toast('Place não encontrado');return}$('#home').classList.remove('on');await loadRec(rec)}
+async function newPlace(name){$('#home').classList.remove('on');newScene();cur={id:'p'+Date.now(),name};ui();await saveNow()}
+
+addEventListener('keydown',e=>{if(/INPUT/.test(e.target.tagName))return;const k=e.key.toLowerCase();
+ if(e.ctrlKey||e.metaKey){if(k=='z'){e.preventDefault();e.shiftKey?redo():undo()}if(k=='y'){e.preventDefault();redo()}return}
+ if(k=='w')tool('move');else if(k=='e'&&e.altKey)extrude();else if(k=='e')tool('rot');else if(k=='r')tool('scale');else if(k=='f')focus();else if(k=='p')setMode(S.mode=='paint'?'obj':'paint');
+ else if(k=='x'){S.orient=(S.orient+1)%(S.mode=='edit'?3:2);updG();ui()}else if(k=='tab'){e.preventDefault();setMode(S.mode=='edit'?'obj':'edit')}
+ else if(k=='delete'||k=='backspace')S.mode=='edit'?delF():delObj();else if(k=='escape'){D?cancelDrag():(S.mode!='obj'?setMode('obj'):setSel(null))}});
+
+/* ---------- loop ---------- */
+function loop(){requestAnimationFrame(loop);updCam();updG();
+ if(S.sel){OV.matrix.copy(S.sel.matrixWorld);OV.matrixWorldNeedsUpdate=true;scaleDots()}
+ root.children.forEach(o=>{if(o.userData.dirty){o.userData.tex.needsUpdate=true;o.userData.dirty=false}});
+ if(S.sel&&S.mode!='edit'&&$('#prop').classList.contains('open'))TR.forEach((t,r)=>[...'xyz'].forEach((k,j)=>{const i=INP[r][j];if(document.activeElement!==i){const v=(+t[1](S.sel,k)).toFixed(2);if(i.value!==v)i.value=v}}));
+ fxT.value=performance.now()/1000%3600;R.render(scene,cam)}
+if(innerHeight>520)$('#prop').classList.add('open');
+renderCtx();ui();loop();
+(async()=>{let ok=true;try{await DB.open()}catch(e){ok=false}
+ if(!ok){toast('Salvamento automático indisponível neste navegador');newScene();cur={id:'tmp',name:'Meu place'};ui();return}
+ let list=[];try{list=await DB.all()}catch(e){}
+ if(!list.length){$('#home').classList.add('on');$('#home').innerHTML='<div class="hh"><h1>Preparando seus places de exemplo...</h1></div>';await seed()}
+ $('#home').classList.add('on');renderHome()})();
+}
+</script>
+<script>
+(function(){
+ var box=document.createElement('div');box.id='boot';box.style.cssText='position:fixed;left:0;top:0;right:0;bottom:0;display:grid;place-items:center;text-align:center;padding:24px;background:#101216;color:#8b93a1;font:14px system-ui,sans-serif;z-index:100;white-space:pre-wrap';box.textContent='Carregando editor 3D...';document.body.appendChild(box);
+ function fail(m){box.style.display='grid';box.style.color='#fca5a5';box.textContent=m}
+ window.addEventListener('error',function(e){if(box.parentNode)fail('Erro: '+(e.message||e)+(e.lineno?'\n(linha '+e.lineno+')':'')+'\n\nTire um print desta tela e me envie.')});
+ function load(urls,ok,done){var i=0;(function next(){if(ok())return done(true);if(i>=urls.length)return done(false);var s=document.createElement('script');s.src=urls[i++];var t=setTimeout(function(){s.onload=s.onerror=null;next()},12000);s.onload=function(){clearTimeout(t);ok()?done(true):next()};s.onerror=function(){clearTimeout(t);next()};document.head.appendChild(s)})()}
+ load(['https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js','https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js','https://unpkg.com/three@0.128.0/build/three.min.js'],function(){return window.THREE},function(okT){
+  if(!okT)return fail('Não consegui carregar a biblioteca 3D (three.js).\nConfira a internet e tente de novo.');
+  load(['https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/exporters/GLTFExporter.js','https://unpkg.com/three@0.128.0/examples/js/exporters/GLTFExporter.js'],function(){return THREE.GLTFExporter},function(){
+   try{boot();box.remove()}catch(e){fail('Erro ao iniciar: '+(e&&e.message||e)+'\n\n'+String(e&&e.stack||'').split('\n').slice(0,3).join('\n')+'\n\nTire um print desta tela e me envie.')}
+   load(['https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js','https://unpkg.com/three@0.128.0/examples/js/loaders/GLTFLoader.js'],function(){return THREE.GLTFLoader},function(){})
+  })})
+})();
+</script>
+</body>
+</html>
