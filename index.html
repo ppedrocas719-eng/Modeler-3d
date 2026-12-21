@@ -382,9 +382,9 @@ function scaleDots(){const o=S.sel;if(!o||S.mode!='edit')return;const sc=(o.scal
  OV.children.forEach(m=>{if(!m.isInstancedMesh)return;const{pts,sz}=m.userData;for(let i=0;i<pts.length/3;i++){p.set(pts[i*3],pts[i*3+1],pts[i*3+2]);const r=cam.position.distanceTo(o.localToWorld(p.clone()))*sz/sc;d.compose(p,q,s.set(r,r,r));m.setMatrixAt(i,d)}m.instanceMatrix.needsUpdate=true})}
 function updOv(){while(OV.children.length){const c=OV.children.pop();if(c.geometry!==DOTG)c.geometry.dispose();c.material.dispose()}
  const o=S.sel;if(!o||S.mode=='paint'||S.mode=='shader')return;const pm=o.userData.pm,E=edgeList(pm),flat=a=>a.reduce((r,i)=>r.concat(pm.v[i]),[]);
- if(S.mode=='obj'){if(!o.userData.sp)lines(E.reduce((r,e)=>r.concat(flat(e)),[]),AC,.9);return}
+ if(S.mode=='obj'){if(!o.userData.sp)lines(E.reduce((r,e)=>r.concat(flat(e)),[]),0x000000,1);return}
  const se=[],ne=[];E.forEach(e=>(S.vs.has(e[0])&&S.vs.has(e[1])?se:ne).push(...flat(e)));
- lines(ne,0x9aa3b2,.55);lines(se,AC,1);
+ lines(ne,0x000000,.9);lines(se,AC,1);
  const sp=[],np=[];pm.v.forEach((p,i)=>(S.vs.has(i)?sp:np).push(...p));dots(np,0xdfe4ec,0x333a46,.011);dots(sp,0xffb020,0xff8a00,.017);
  const sf=selFaces();if(sf.length){const t=[];sf.forEach(fi=>{const f=pm.f[fi];triF(pm,f).forEach(tr=>tr.forEach(c=>t.push(...pm.v[f[c]])))});
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(t,3));const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:AC,transparent:true,opacity:.4,side:2,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,depthWrite:false}));m.renderOrder=4;OV.add(m)}
@@ -406,14 +406,14 @@ function handle(par,i,s,parts){const h=new THREE.Group();parts.forEach(a=>part(h
 const cyl=(r,l)=>new THREE.CylinderGeometry(r,r,l,8),bx=s=>new THREE.BoxGeometry(s,s,s);
 for(let i=0;i<3;i++){
  for(const s of[1,-1]){
-  handle(gz.move,i,s,[[cyl(.03,.7),M[i],.5],[new THREE.ConeGeometry(.11,.32,12),M[i],.98],[cyl(.28,1.25),HM,.62]]);
-  handle(gz.scale,i,s,[[cyl(.03,.7),M[i],.5],[bx(.15),M[i],.95],[cyl(.28,1.25),HM,.62]])}
- const h=new THREE.Group();part(h,new THREE.TorusGeometry(1,.028,8,64),M[i]);part(h,new THREE.TorusGeometry(1,.14,6,40),HM);
+  handle(gz.move,i,s,[[cyl(.03,.7),M[i],.5],[new THREE.ConeGeometry(.11,.32,12),M[i],.98],[cyl(.14,1.1),HM,.62]]);
+  handle(gz.scale,i,s,[[cyl(.03,.7),M[i],.5],[bx(.15),M[i],.95],[cyl(.14,1.1),HM,.62]])}
+ const h=new THREE.Group();part(h,new THREE.TorusGeometry(1,.028,8,64),M[i]);part(h,new THREE.TorusGeometry(1,.07,6,40),HM);
  if(i==0)h.rotation.y=Math.PI/2;if(i==1)h.rotation.x=Math.PI/2;h.traverse(o=>o.userData.axis=i);gz.rot.add(h)}
 [[0,[0,.38,.38],[0,Math.PI/2]],[1,[.38,0,.38],[Math.PI/2,0]],[2,[.38,.38,0],[0,0]]].forEach(([k,p,r])=>{
- const g=new THREE.Group(),m=new THREE.Mesh(new THREE.PlaneGeometry(.26,.26),MP[k]);m.renderOrder=998;g.add(m);g.add(new THREE.Mesh(new THREE.PlaneGeometry(.42,.42),HM));
+ const g=new THREE.Group(),m=new THREE.Mesh(new THREE.PlaneGeometry(.26,.26),MP[k]);m.renderOrder=998;g.add(m);g.add(new THREE.Mesh(new THREE.PlaneGeometry(.3,.3),HM));
  g.position.set(...p);g.rotation.set(r[0],r[1],0);g.traverse(o=>o.userData.axis=4+k);gz.move.add(g)});
-for(const k of['move','scale']){const h=new THREE.Group();part(h,bx(k=='move'?.15:.19),M[3]);part(h,bx(.32),HM);h.traverse(o=>o.userData.axis=3);gz[k].add(h)}
+for(const k of['move','scale']){const h=new THREE.Group();part(h,bx(k=='move'?.15:.19),M[3]);part(h,bx(.22),HM);h.traverse(o=>o.userData.axis=3);gz[k].add(h)}
 function hl(a){M.forEach((m,i)=>m.color.setHex(i==a?YEL:i<3?COL[i]:0xffffff));MP.forEach((m,k)=>m.color.setHex(a==4+k?YEL:COL[k]))}
 const pv=(o,i)=>o.localToWorld(new V3(...o.userData.pm.v[i]));
 function selCenter(){const c=new V3();S.vs.forEach(i=>c.add(pv(S.sel,i)));return c.divideScalar(S.vs.size||1)}
@@ -423,7 +423,7 @@ function updG(){
  G.position.copy(S.mode=='obj'?S.sel.position:selCenter());
  if(S.mode=='edit'&&S.orient==2)G.quaternion.setFromUnitVectors(new V3(0,1,0),selNormal().applyQuaternion(S.sel.quaternion));
  else G.quaternion.copy(S.orient==1?S.sel.quaternion:new THREE.Quaternion());
- for(const k in gz)gz[k].visible=k==S.tool;G.scale.setScalar(cam.position.distanceTo(G.position)*.15)}
+ for(const k in gz)gz[k].visible=k==S.tool;G.scale.setScalar(cam.position.distanceTo(G.position)*.12)}
 
 /* ---------- objetos ---------- */
 const PAL=['#d1d5db','#93c5fd','#fdba74','#86efac','#f9a8d4','#fde68a'];let pi=0;
@@ -945,7 +945,6 @@ cv.addEventListener('pointerdown',e=>{
    if(h&&e.button!=2){if(S.pt=='eye'){S.sc=sampleColor(h);S.useImg=false;S.pt='brush';renderCtx();toast('Cor capturada '+S.sc)}else if(S.pt=='bucket')bucket(h);else{if(S.sel!=h.object)setSel(h.object);startPaint(h.object,h.point)}}else tap={x:e.clientX,y:e.clientY};return}
   const u=hitG(e);
   if(u){tap=null;startDrag(e,u)}
-  else if(S.mode=='obj'&&S.tool=='move'&&S.sel&&(setRay(e),ray.intersectObject(S.sel).length)){tap=null;startDrag(e,{axis:3,free:true})}
   else tap={x:e.clientX,y:e.clientY}}
  else{tap=null;KN=null;CS=null;if(CL)clothEnd();clearKnife();if(D)cancelDrag();endPaint();const [p,q]=[...ptrs.values()];pd=Math.hypot(p.x-q.x,p.y-q.y);pm_={x:(p.x+q.x)/2,y:(p.y+q.y)/2}}});
 cv.addEventListener('pointermove',e=>{const p=ptrs.get(e.pointerId);
@@ -1056,14 +1055,16 @@ function buildMerged(WR,sz){const objs=root.children.filter(o=>o.visible&&!isRef
  SRC.forEach(([o,fi],k)=>{const du=pm.uv[k].map(p=>[p[0]*W,(1-p[1])*W]),cx=du.reduce((s,p)=>s+p[0],0)/du.length,cy=du.reduce((s,p)=>s+p[1],0)/du.length,u=o.userData;
   mg.beginPath();du.forEach((p,i)=>i?mg.lineTo(p[0],p[1]):mg.moveTo(p[0],p[1]));mg.closePath();mg.fill();
   x.save();x.beginPath();du.forEach((p,i)=>{const dx=p[0]-cx,dy=p[1]-cy,l=Math.hypot(dx,dy)||1,X=p[0]+dx/l*2,Y=p[1]+dy/l*2;i?x.lineTo(X,Y):x.moveTo(X,Y)});x.closePath();x.clip();
-  const sp=u.pm.uv&&u.tex&&u.cx?u.pm.uv[fi]:null;let done=false;
-  if(sp){const Ws=u.cx.canvas.width,su=sp.map(p=>[p[0]*Ws,(1-p[1])*Ws]),T=affine(su,du);if(T){const bx=Math.max(0,Math.floor(Math.min(...su.map(p=>p[0]))-3)),by=Math.max(0,Math.floor(Math.min(...su.map(p=>p[1]))-3)),bw=Math.min(Ws-bx,Math.ceil(Math.max(...su.map(p=>p[0]))-bx+3)),bh=Math.min(Ws-by,Math.ceil(Math.max(...su.map(p=>p[1]))-by+3));
-   x.setTransform(T[0],T[1],T[2],T[3],T[4],T[5]);x.drawImage(u.cx.canvas,bx,by,bw,bh,bx,by,bw,bh);done=true}}
-  if(!done){x.fillStyle=u.col;x.fillRect(0,0,W,W)}
+  const sp=u.pm.uv&&u.tex&&u.cx?u.pm.uv[fi]:null,tint=((u.sh||{})[u.pm.m[fi]]||{}).tint,dd=o.matrixWorld.determinant()<0?du.slice().reverse():du;
+  x.fillStyle=sp?u.col:(tint||u.col);x.fillRect(0,0,W,W);
+  if(sp){const Ws=u.cx.canvas.width;triF(u.pm,u.pm.f[fi]).forEach(t=>{const su=t.map(i=>[sp[i][0]*Ws,(1-sp[i][1])*Ws]),dt=t.map(i=>dd[i]),T=affine(su,dt);if(!T)return;
+    const mx=(dt[0][0]+dt[1][0]+dt[2][0])/3,my=(dt[0][1]+dt[1][1]+dt[2][1])/3;x.save();x.beginPath();dt.forEach((q,i)=>{const dx=q[0]-mx,dy=q[1]-my,l=Math.hypot(dx,dy)||1,X=q[0]+dx/l*1.5,Y=q[1]+dy/l*1.5;i?x.lineTo(X,Y):x.moveTo(X,Y)});x.closePath();x.clip();
+    x.setTransform(T[0],T[1],T[2],T[3],T[4],T[5]);x.drawImage(u.cx.canvas,0,0);x.restore()});
+   if(tint){x.globalCompositeOperation='multiply';x.fillStyle=tint;x.fillRect(0,0,W,W)}}
   x.restore()});
  dilate(x,W,mk,10);
  return{mo,canvas:c,tris:tot}}
-const XF={glb:{n:'Malha GLB (Roblox)',e:'glb'},png:{n:'Textura PNG',e:'png'},gltf:{n:'glTF texto',e:'gltf'},obj:{n:'OBJ texto',e:'obj'}};let xf='glb',xm=true,mc=null,XR=2048,XS=[0,0,0],xv=true;
+const XF={glb:{n:'Malha GLB (Roblox)',e:'glb'},png:{n:'Textura PNG',e:'png'},gltf:{n:'glTF texto',e:'gltf'},obj:{n:'OBJ texto',e:'obj'}};let xf='glb',xm=true,mc=null,XR=1024,XS=[0,0,0],xv=true;
 async function xdata(){if(xf=='obj'){const t=toOBJ();return{text:t,bytes:new TextEncoder().encode(t)}}
  if(xf=='png'&&!xm)throw new Error('Ative "Uma só malha" para exportar a textura');
  if(xm&&(xf=='glb'||xf=='gltf'||xf=='png')){if(!mc)mc=buildMerged(XR,XS);
@@ -1077,7 +1078,7 @@ function openExport(){if(!root.children.length){toast('Nada para exportar');retu
  const base=((cur&&cur.name)||'modelo').replace(/[^\w\-]+/g,'_'),b=modal(`<div class="h">Exportar</div><div class="row" id="xf"></div><div class="row"><button class="chip on" id="xm">Uma só malha (1 MeshPart)</button></div><div class="note" style="min-height:0">Resolução da textura</div><div class="row" id="xr"></div><div class="note" style="min-height:0">Tamanho da malha em studs X, Y, Z (vazio = tamanho atual)</div><div class="row" style="flex-wrap:nowrap"><input type="text" inputmode="decimal" id="sx" placeholder="X"><input type="text" inputmode="decimal" id="sy" placeholder="Y"><input type="text" inputmode="decimal" id="sz" placeholder="Z"></div><div class="row"><button class="chip on" id="xv">Textura virada (padrão glTF)</button></div><div class="note">Nome do arquivo</div><div class="row" style="flex-wrap:nowrap"><input type="text" id="xn" value="${esc(base)}" maxlength="40"><span id="xe" style="color:var(--mu);font-weight:700">.glb</span></div>
  <div class="row"><button class="bt ac" id="xd">Baixar</button><button class="bt" id="xs">Compartilhar</button></div><div class="row"><button class="bt" id="xc">Copiar para Colab</button><button class="bt" id="xl">Link temporário</button></div><div class="note" id="xt"></div><button class="bt" id="xx">Fechar</button>`);
  const q=x=>b.querySelector(x),say=t=>q('#xt').textContent=t,nm=()=>((q('#xn').value||'modelo').replace(/\.(glb|gltf|obj|png)$/i,'').replace(/[^\w\-. ]+/g,'_').trim()||'modelo')+'.'+XF[xf].e;
- const hint=()=>say(xf=='png'?'Textura da malha única, para enviar ao Colab como Imagem. Exporte também a Malha GLB.':xf=='glb'?(xm?'Malha única, sem textura embutida: envie este GLB e depois a Textura PNG ao Colab. No app Kodular o Baixar costuma ser bloqueado: use Copiar para Colab ou Link temporário.':'Cena completa em GLB (várias peças).'):'Formato texto: no Kodular dá para salvar via WebViewString (o app recebe TXT|nome|conteúdo).');
+ const hint=()=>say(xf=='png'?'Textura da malha única, para enviar ao Colab como Imagem. Exporte também a Malha GLB.':xf=='glb'?(xm?'GLB com a textura embutida e colisão dividida em peças. No app Kodular o Baixar costuma ser bloqueado: use Copiar para Colab ou Link temporário.':'Cena completa em GLB (várias peças).'):'Formato texto: no Kodular dá para salvar via WebViewString (o app recebe TXT|nome|conteúdo).');
  const fc=q('#xf'),ks=Object.keys(XF);ks.forEach(k=>{const c=document.createElement('button');c.className='chip'+(k==xf?' on':'');c.textContent=XF[k].n;c.onclick=()=>{xf=k;[...fc.children].forEach((x,i)=>x.classList.toggle('on',ks[i]==k));q('#xe').textContent='.'+XF[k].e;hint()};fc.appendChild(c)});hint();mc=null;
  {const rr=q('#xr');[1024,2048,4096].forEach(r=>{const c=document.createElement('button');c.className='chip'+(r==XR?' on':'');c.textContent=(r/1024)+'K';c.onclick=()=>{XR=r;mc=null;[...rr.children].forEach(x=>x.classList.toggle('on',x===c))};rr.appendChild(c)});
   const bb=new THREE.Box3();root.children.filter(o=>o.visible&&!isRef(o)).forEach(o=>{o.updateMatrixWorld(true);bb.expandByObject(o)});const sz=bb.getSize(new V3());['x','y','z'].forEach((a,i)=>{const e=q('#s'+a);e.placeholder=a.toUpperCase()+' '+sz[a].toFixed(2);e.oninput=()=>{XS[i]=parseFloat(e.value.replace(',','.'))||0;mc=null}});
@@ -1140,7 +1141,7 @@ function hMesh(cell,tris,mat){const P=[],U=[],all=cell.flat(),c=[0,1,2].map(k=>a
 const xdataOld=xdata;
 xdata=async function(){if(xf!='glb'||!xm)return xdataOld();
  if(!mc)mc=buildMerged(XR,XS);
- const pm=mc.mo.userData.pm,grp=new THREE.Group(),mat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.9,metalness:0});let fi=0,n=0;
+ const pm=mc.mo.userData.pm,grp=new THREE.Group(),mat=new THREE.MeshStandardMaterial({map:new THREE.CanvasTexture(mc.canvas),color:0xffffff,roughness:.9,metalness:0});let fi=0,n=0;
  root.children.filter(o=>o.visible&&!isRef(o)).forEach(o=>{const tris=[];
   o.userData.pm.f.forEach(()=>{const f=pm.f[fi],uv=pm.uv[fi++];triF(pm,f).forEach(t=>{const v=t.map(i=>pm.v[f[i]]),pl=cPlane(...v);if(pl)tris.push({v,n:pl.n,uv:t.map(i=>uv[i])})})});
   if(hVol(tris.map(t=>t.v))<0)tris.forEach(t=>{t.v.reverse();t.uv.reverse();t.n=t.n.map(x=>-x)});
