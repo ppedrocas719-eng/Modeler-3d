@@ -1088,17 +1088,65 @@ function openExport(){if(!root.children.length){toast('Nada para exportar');retu
    try{if(window.AppInventor&&AppInventor.setWebViewString&&d.bytes.length<8e6){AppInventor.setWebViewString(d.text!=null?'TXT|'+name+'|'+d.text:'GLB|'+name+'|'+b64(d.bytes));sent=true}}catch(e){}
    if(window.claude&&claude.use){const dl=await claude.use('downloads');if(dl){await dl.save({filename:name+'.zip',data:zip(name,d.bytes)});say('Zip salvo: extraia o '+name);return}}
    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([d.bytes],{type:'application/octet-stream'}));a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),8000);
-   say('Download iniciado: '+name+(sent?'\nEnviado também ao app (WebViewString).':'')+'\nSe nada baixou (comum no app Kodular), use Copiar para Colab ou Link temporário.')}catch(e){say('Falha ao gerar o arquivo.')}};
+   say('Download iniciado: '+name+(sent?'\nEnviado também ao app (WebViewString).':'')+'\nSe nada baixou (comum no app Kodular), use Copiar para Colab ou Link temporário.')}catch(e){say('Falha: '+((e&&e.message)||e))}};
  q('#xs').onclick=async()=>{try{const d=await xdata(),f=new File([d.bytes],nm());if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:f.name});say('Compartilhado.')}else say('Este navegador não compartilha arquivos. Use outra opção.')}catch(e){say('Compartilhamento cancelado ou indisponível.')}};
- q('#xc').onclick=async()=>{try{say('Gerando...');const d=await xdata(),name=nm(),t='import base64\nopen("'+name+'","wb").write(base64.b64decode("'+b64(d.bytes)+'"))\nprint("ok","'+name+'")',ok=await copyText(t);say(ok?'Copiado ('+Math.round(t.length/1024)+' KB). Cole numa célula do Colab e execute: ele cria o arquivo '+name+'.':'Não consegui copiar automaticamente.')}catch(e){say('Falha ao gerar o arquivo.')}};
+ q('#xc').onclick=async()=>{try{say('Gerando...');const d=await xdata(),name=nm(),t='import base64\nopen("'+name+'","wb").write(base64.b64decode("'+b64(d.bytes)+'"))\nprint("ok","'+name+'")',ok=await copyText(t);say(ok?'Copiado ('+Math.round(t.length/1024)+' KB). Cole numa célula do Colab e execute: ele cria o arquivo '+name+'.':'Não consegui copiar automaticamente.')}catch(e){say('Falha: '+((e&&e.message)||e))}};
  q('#xl').onclick=async()=>{try{say('Gerando e enviando...');const d=await xdata(),name=nm(),u=await upTmp(d.bytes,name);if(!u){say('Os serviços de link temporário não responderam. Use Copiar para Colab.');return}
-   await copyText(u);say('Link copiado:\n'+u+'\nCole no Chrome do celular para baixar, ou no Colab:\n!wget -O "'+name+'" "'+u+'"')}catch(e){say('Falha ao gerar o arquivo.')}}}
+   await copyText(u);say('Link copiado:\n'+u+'\nCole no Chrome do celular para baixar, ou no Colab:\n!wget -O "'+name+'" "'+u+'"')}catch(e){say('Falha: '+((e&&e.message)||e))}}}
 function crc(u){let c,t=crc.t;if(!t){t=crc.t=[];for(let n=0;n<256;n++){c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}}c=-1;for(let i=0;i<u.length;i++)c=t[(c^u[i])&255]^(c>>>8);return(c^-1)>>>0}
 function zip(name,u8){const n=new TextEncoder().encode(name),c=crc(u8),L=u8.length,h=new DataView(new ArrayBuffer(30)),d=new DataView(new ArrayBuffer(46)),e=new DataView(new ArrayBuffer(22));
  h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint32(14,c,true);h.setUint32(18,L,true);h.setUint32(22,L,true);h.setUint16(26,n.length,true);
  d.setUint32(0,0x02014b50,true);d.setUint16(4,20,true);d.setUint16(6,20,true);d.setUint32(16,c,true);d.setUint32(20,L,true);d.setUint32(24,L,true);d.setUint16(28,n.length,true);
  e.setUint32(0,0x06054b50,true);e.setUint16(8,1,true);e.setUint16(10,1,true);e.setUint32(12,46+n.length,true);e.setUint32(16,30+n.length+L,true);
  return new Blob([h,n,u8,d,n,e],{type:'application/zip'})}
+
+/* ---------- HITBOX: o GLB sai dividido em peças convexas (o próprio modelo, sem parts extras) ---------- */
+const HE=1e-5,hd=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const hVol=F=>{let s=0;F.forEach(f=>{for(let i=2;i<f.length;i++){const a=f[0],b=f[i-1],c=f[i];s+=a[0]*(b[1]*c[2]-b[2]*c[1])+a[1]*(b[2]*c[0]-b[0]*c[2])+a[2]*(b[0]*c[1]-b[1]*c[0])}});return s/6};
+function hCut(f,pl,on){const g=[];f.forEach((a,i)=>{const b=f[(i+1)%f.length],da=hd(pl.n,a)-pl.w,db=hd(pl.n,b)-pl.w;if(da<=HE){g.push(a);if(on&&da>=-HE)on.push(a)}
+ if((da>HE&&db<-HE)||(da<-HE&&db>HE)){const t=da/(da-db),p=a.map((x,k)=>x+(b[k]-x)*t);g.push(p);if(on)on.push(p)}});return g}
+function hClip(F,pl){if(F.every(f=>f.every(v=>hd(pl.n,v)-pl.w<=HE)))return F;
+ const out=[],cap=[];F.forEach(f=>{const g=hCut(f,pl,cap);if(g.length>2)out.push(g)});
+ const u=[];cap.forEach(p=>{if(!u.some(q=>Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2])<HE*3))u.push(p)});
+ if(u.length>2){const n=pl.n,c=[0,1,2].map(k=>u.reduce((s,p)=>s+p[k],0)/u.length),d=p=>p.map((x,k)=>x-c[k]),a=d(u[0]),l=Math.hypot(...a),e=a.map(x=>x/l),v=[n[1]*e[2]-n[2]*e[1],n[2]*e[0]-n[0]*e[2],n[0]*e[1]-n[1]*e[0]],an=p=>Math.atan2(hd(d(p),v),hd(d(p),e));out.push(u.sort((p,q)=>an(p)-an(q)))}
+ return out.length>3&&hVol(out)>1e-10?out:[]}
+const hPlanes=F=>F.map(f=>{const m=faceN({v:f},f.map((_,i)=>i)),l=Math.hypot(m.x,m.y,m.z);if(l<1e-12)return null;const n=[m.x/l,m.y/l,m.z/l];return{n,w:hd(n,f[0])}}).filter(Boolean);
+function hJoin(A,B,box){const keep=(P,Q)=>hPlanes(P).filter(p=>Q.every(f=>f.every(v=>hd(p.n,v)-p.w<=HE*4)));
+ let E=box;for(const p of keep(A,B).concat(keep(B,A))){E=hClip(E,p);if(!E.length)return null}
+ const s=hVol(A)+hVol(B);return Math.abs(hVol(E)-s)<=s*1e-3?E:null}
+function hCells(tris,name){const polys=tris.map(t=>cPoly(t.v.slice())).filter(Boolean),vol=hVol(tris.map(t=>t.v));
+ const all=tris.flatMap(t=>t.v),mn=[0,1,2].map(k=>all.reduce((m,v)=>Math.min(m,v[k]),1e18)),mx=[0,1,2].map(k=>all.reduce((m,v)=>Math.max(m,v[k]),-1e18));
+ const L=Math.max(...mx.map((x,k)=>x-mn[k]))*1.2+.1,bm=mkBox(L,L,L),box=bm.f.map(f=>f.map(i=>bm.v[i].map((x,k)=>x+(mn[k]+mx[k])/2)));
+ const cells=[],walk=(nd,c)=>{if(cells.length>1500)throw new Error(name+': complexo demais, reduza os polígonos.');
+  const b=hClip(c,nd.pl);if(b.length){nd.bk?walk(nd.bk,b):cells.push(b)}
+  if(nd.fr){const f=hClip(c,{n:nd.pl.n.map(x=>-x),w:-nd.pl.w});if(f.length)walk(nd.fr,f)}};
+ walk(new CN(polys),box);
+ if(Math.abs(cells.reduce((s,c)=>s+hVol(c),0)-vol)>vol*.05)throw new Error(name+': modelo aberto ou com faces invertidas.');
+ const bb=c=>{const v=c.flat();return[0,1,2].map(k=>[Math.min(...v.map(p=>p[k]))-HE*9,Math.max(...v.map(p=>p[k]))+HE*9])},far=(a,b)=>a.some((r,k)=>r[0]>b[k][1]||b[k][0]>r[1]),B=cells.map(bb);
+ for(let again=true;again;){again=false;for(let i=0;i<cells.length;i++)for(let j=i+1;j<cells.length;j++){if(far(B[i],B[j]))continue;const m=hJoin(cells[i],cells[j],box);if(m){cells[i]=m;B[i]=bb(m);cells.splice(j,1);B.splice(j--,1);again=true}}}
+ return cells}
+function hMesh(cell,tris,mat){const P=[],U=[],all=cell.flat(),c=[0,1,2].map(k=>all.reduce((s,v)=>s+v[k],0)/all.length),planes=[];
+ hPlanes(cell).forEach(p=>{if(!planes.some(q=>hd(p.n,q.n)>.99999&&Math.abs(p.w-q.w)<1e-4))planes.push(p)});
+ let cor=null;
+ planes.forEach(pl=>tris.forEach(t=>{if(hd(t.n,pl.n)<.999||t.v.some(v=>Math.abs(hd(pl.n,v)-pl.w)>1e-4))return;
+  let g=t.v;planes.forEach(q=>{if(q!==pl&&g.length)g=hCut(g,q)});if(g.length<3)return;
+  const sub=(a,b)=>a.map((x,k)=>x-b[k]),e1=sub(t.v[1],t.v[0]),e2=sub(t.v[2],t.v[0]),a=hd(e1,e1),b=hd(e1,e2),d=hd(e2,e2),den=a*d-b*b;
+  const uv=p=>{const q=sub(p,t.v[0]),x=hd(q,e1),y=hd(q,e2),s=(d*x-b*y)/den,r=(a*y-b*x)/den;return[0,1].map(k=>t.uv[0][k]*(1-s-r)+t.uv[1][k]*s+t.uv[2][k]*r)};
+  cor=cor||uv(g[0]);for(let i=2;i<g.length;i++)[g[0],g[i-1],g[i]].forEach(p=>{P.push(...p);U.push(...uv(p))})}));
+ /* fecha a peça por dentro, um pouco recuado, para não aparecer */
+ const inset=v=>{const d=v.map((x,k)=>c[k]-x),l=Math.hypot(...d)||1,s=Math.min(.004,l*.1)/l;return v.map((x,k)=>x+d[k]*s)};
+ cell.forEach(f=>{for(let i=2;i<f.length;i++)[f[0],f[i-1],f[i]].forEach(v=>{P.push(...inset(v));U.push(...(cor||[0,0]))})});
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));g.computeVertexNormals();return new THREE.Mesh(g,mat)}
+const xdataOld=xdata;
+xdata=async function(){if(xf!='glb'||!xm)return xdataOld();
+ if(!mc)mc=buildMerged(XR,XS);
+ const pm=mc.mo.userData.pm,grp=new THREE.Group(),mat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.9,metalness:0});let fi=0,n=0;
+ root.children.filter(o=>o.visible&&!isRef(o)).forEach(o=>{const tris=[];
+  o.userData.pm.f.forEach(()=>{const f=pm.f[fi],uv=pm.uv[fi++];triF(pm,f).forEach(t=>{const v=t.map(i=>pm.v[f[i]]),pl=cPlane(...v);if(pl)tris.push({v,n:pl.n,uv:t.map(i=>uv[i])})})});
+  if(hVol(tris.map(t=>t.v))<0)tris.forEach(t=>{t.v.reverse();t.uv.reverse();t.n=t.n.map(x=>-x)});
+  hCells(tris,o.name).forEach(c=>{const m=hMesh(c,tris,mat);m.name=o.name+'_'+(++n);grp.add(m)})});
+ if(n>300)throw new Error('O modelo geraria '+n+' peças. Reduza os polígonos das partes curvas.');
+ return{bytes:new Uint8Array(await new Promise((rs,rj)=>{try{new THREE.GLTFExporter().parse(grp,rs,{binary:true})}catch(e){rj(e)}}))}};
 
 /* ---------- importar modelos (OBJ, STL, PLY, GLB, GLTF) ---------- */
 function weld(P,F,Mm){const mn=[1e18,1e18,1e18],mx=[-1e18,-1e18,-1e18];F.forEach(f=>f.forEach(i=>{for(let k=0;k<3;k++){const c=P[i*3+k];if(c<mn[k])mn[k]=c;if(c>mx[k])mx[k]=c}}));
