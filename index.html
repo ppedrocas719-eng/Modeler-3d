@@ -1197,9 +1197,9 @@ function skinMesh(o,tris,mat){const to=v=>{const w=o.localToWorld(new V3(...v));
   const w=[[0,1/R**4],...seg.map((s,i)=>[i+1,1/(dist(v,s)**4+1e-9)])].sort((a,b)=>b[1]-a[1]).slice(0,4);while(w.length<4)w.push([0,0]);const sum=w.reduce((s,x)=>s+x[1],0);w.forEach(x=>{I.push(x[0]);W.push(x[1]/sum)})}));
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));g.setAttribute('skinIndex',new THREE.Uint16BufferAttribute(I,4));g.setAttribute('skinWeight',new THREE.Float32BufferAttribute(W,4));g.computeVertexNormals();
  const m=new THREE.SkinnedMesh(g,mat);m.name=o.name;
- const J=[new THREE.Bone(),...L.map(()=>new THREE.Bone())];J[0].name=o.name+'_Root';J[0].position.set(...top);m.add(J[0]);
+ const J=[new THREE.Bone(),...L.map(()=>new THREE.Bone())];J[0].name=o.name+'_Root';J[0].position.set(...top);
  L.forEach((b,i)=>{const j=J[i+1],par=b.p+1,pp=par?seg[par-1][0]:top;j.name=o.name+'_B'+(i+1)+'_i'+b.inf;j.position.set(...seg[i][0].map((x,k)=>x-pp[k]));J[par].add(j)});
- m.updateMatrixWorld(true);m.bind(new THREE.Skeleton(J));return m}
+ const G=new THREE.Group(),arm=new THREE.Object3D();G.name=o.name+'_Modelo';arm.name='Armature';arm.add(J[0]);G.add(arm);G.add(m);G.updateMatrixWorld(true);m.bind(new THREE.Skeleton(J));return G}
 
 /* ---------- importar modelos (OBJ, STL, PLY, GLB, GLTF) ---------- */
 function weld(P,F,Mm){const mn=[1e18,1e18,1e18],mx=[-1e18,-1e18,-1e18];F.forEach(f=>f.forEach(i=>{for(let k=0;k<3;k++){const c=P[i*3+k];if(c<mn[k])mn[k]=c;if(c>mx[k])mx[k]=c}}));
