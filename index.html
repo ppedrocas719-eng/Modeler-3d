@@ -1142,6 +1142,7 @@ function hMesh(cell,tris,mat){const P=[],U=[],all=cell.flat(),c=[0,1,2].map(k=>a
  const inset=v=>{const d=v.map((x,k)=>c[k]-x),l=Math.hypot(...d)||1,s=Math.min(.004,l*.1)/l;return v.map((x,k)=>x+d[k]*s)};
  cell.forEach(f=>{for(let i=2;i<f.length;i++)[f[0],f[i-1],f[i]].forEach(v=>{P.push(...inset(v));U.push(...(cor||[0,0]))})});
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));g.computeVertexNormals();return new THREE.Mesh(g,mat)}
+var hbMsg=[];
 function hWhole(name,tris,mat){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(tris.flatMap(t=>t.v.flat()),3));g.setAttribute('uv',new THREE.Float32BufferAttribute(tris.flatMap(t=>t.uv.flat()),2));g.computeVertexNormals();const m=new THREE.Mesh(g,mat);m.name=name;return m}
 function skinPieces(o,tris,mat){const to=v=>{const w=o.localToWorld(new V3(...v));return[w.x,w.y,w.z].map((x,k)=>(x-mc.cen[k])*mc.kk[k])};o.updateMatrixWorld(true);
  const L=o.userData.bones,seg=L.map(b=>[to(b.h),to(b.t)]),mid=(a,b)=>a.map((x,k)=>(x+b[k])/2);
@@ -1160,16 +1161,16 @@ function skinPieces(o,tris,mat){const to=v=>{const w=o.localToWorld(new V3(...v)
 const xdataOld=xdata;
 xdata=async function(){if(xf!='glb'||!xm)return xdataOld();
  if(!mc)mc=buildMerged(XR,XS);
- const pm=mc.mo.userData.pm,grp=new THREE.Group(),mat=new THREE.MeshStandardMaterial({map:new THREE.CanvasTexture(mc.canvas),color:0xffffff,roughness:.9,metalness:0});let fi=0,n=0;
+ const pm=mc.mo.userData.pm,grp=new THREE.Group(),mat=new THREE.MeshStandardMaterial({map:new THREE.CanvasTexture(mc.canvas),color:0xffffff,roughness:.9,metalness:0});hbMsg=[];let fi=0,n=0;
  root.children.filter(o=>o.visible&&!isRef(o)).forEach(o=>{const tris=[];
   o.userData.pm.f.forEach(()=>{const f=pm.f[fi],uv=pm.uv[fi++];triF(pm,f).forEach(t=>{const v=t.map(i=>pm.v[f[i]]),pl=cPlane(...v);if(pl)tris.push({v,n:pl.n,uv:t.map(i=>uv[i])})})});
   if(hVol(tris.map(t=>t.v))<0)tris.forEach(t=>{t.v.reverse();t.uv.reverse();t.n=t.n.map(x=>-x)});
   try{if(o.userData.bones&&o.userData.bones.length){grp.add(skinPieces(o,tris,mat));return}
    const cells=hCells(tris,o.name);if(n+cells.length>300)throw new Error('peças demais');
    cells.map(c=>hMesh(c,tris,mat)).forEach(m=>{m.name=o.name+'_'+(++n);grp.add(m)})}
-  catch(e){console.error(e);grp.add(hWhole(o.name,tris,mat));toast(o.name+': exportado inteiro, sem colisão dividida ('+e.message+')')}});
+  catch(e){console.error(e);grp.add(hWhole(o.name,tris,mat));hbMsg.push(o.name+': exportado inteiro ('+e.message+' '+String(e.stack||'').split('\n')[1]+')')}});
  const buf=await new Promise((rs,rj)=>{try{new THREE.GLTFExporter().parse(grp,rs,{binary:true})}catch(e){rj(e)}});
- try{const dv=new DataView(buf),j=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,20,dv.getUint32(12,true)))),sk=j.skins||[];toast('GLB gerado: '+(j.meshes||[]).length+' mesh(es), '+sk.length+' esqueleto(s), '+sk.reduce((n,k)=>n+k.joints.length,0)+' bones')}catch(e){}
+ try{const dv=new DataView(buf),j=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,20,dv.getUint32(12,true)))),sk=j.skins||[];toast('GLB gerado: '+(j.meshes||[]).length+' mesh(es), '+sk.length+' esqueleto(s), '+sk.reduce((n,k)=>n+k.joints.length,0)+' bones'+(hbMsg.length?' | '+hbMsg.join(' | '):''))}catch(e){}
  return{bytes:new Uint8Array(buf)}};
 
 /* ---------- BONES ---------- */
