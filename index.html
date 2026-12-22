@@ -1154,7 +1154,9 @@ xdata=async function(){if(xf!='glb'||!xm)return xdataOld();
    const cells=hCells(tris,o.name);if(n+cells.length>300)throw new Error('peças demais');
    cells.map(c=>hMesh(c,tris,mat)).forEach(m=>{m.name=o.name+'_'+(++n);grp.add(m)})}
   catch(e){console.error(e);grp.add(hWhole(o.name,tris,mat));toast(o.name+': exportado inteiro, sem colisão dividida ('+e.message+')')}});
- return{bytes:new Uint8Array(await new Promise((rs,rj)=>{try{new THREE.GLTFExporter().parse(grp,rs,{binary:true})}catch(e){rj(e)}}))}};
+ const buf=await new Promise((rs,rj)=>{try{new THREE.GLTFExporter().parse(grp,rs,{binary:true})}catch(e){rj(e)}});
+ try{const dv=new DataView(buf),j=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,20,dv.getUint32(12,true)))),sk=j.skins||[];toast('GLB gerado: '+(j.meshes||[]).length+' mesh(es), '+sk.length+' esqueleto(s), '+sk.reduce((n,k)=>n+k.joints.length,0)+' bones')}catch(e){}
+ return{bytes:new Uint8Array(buf)}};
 
 /* ---------- BONES ---------- */
 const BG=new THREE.Group();BG.matrixAutoUpdate=false;scene.add(BG);
