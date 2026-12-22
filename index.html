@@ -1067,7 +1067,7 @@ function buildMerged(WR,sz){const objs=root.children.filter(o=>o.visible&&!isRef
    if(tint){x.globalCompositeOperation='multiply';x.fillStyle=tint;x.fillRect(0,0,W,W)}}
   x.restore()});
  dilate(x,W,mk,10);
- return{mo,canvas:c,tris:tot}}
+ return{mo,canvas:c,tris:tot,cen,kk}}
 const XF={glb:{n:'Malha GLB (Roblox)',e:'glb'},png:{n:'Textura PNG',e:'png'},gltf:{n:'glTF texto',e:'gltf'},obj:{n:'OBJ texto',e:'obj'}};let xf='glb',xm=true,mc=null,XR=1024,XS=[0,0,0],xv=true;
 async function xdata(){if(xf=='obj'){const t=toOBJ();return{text:t,bytes:new TextEncoder().encode(t)}}
  if(xf=='png'&&!xm)throw new Error('Ative "Uma só malha" para exportar a textura');
