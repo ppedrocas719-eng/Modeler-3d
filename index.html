@@ -1172,8 +1172,35 @@ function rbxData(){if(!mc)mc=buildMerged(XR,XS);let n=0;const f=v=>(+v).toFixed(
   return I('Model',S('Name',o.name),mesh)}).join('');
  return'<roblox version="4">'+(xf=='rbxlx'?I('Workspace',S('Name','Workspace'),models):models)+'</roblox>'}
 
+/* ---------- FBX com skin (bones com pesos) ---------- */
+XF.fbx={n:'FBX (com bones)',e:'fbx'};
+function fbxData(){if(!mc)mc=buildMerged(XR,XS);let id=1000;const nid=()=>++id,F=v=>+(+v).toFixed(5),A=(k,a)=>k+': *'+a.length+' {\n a: '+a.join(',')+'\n}\n',obj=[],con=[];
+ const objs=root.children.filter(o=>o.visible&&!isRef(o)),pm=mc.mo.userData.pm;let fi=0;
+ objs.forEach(o=>{const tris=[];o.userData.pm.f.forEach(()=>{const f=pm.f[fi],uv=pm.uv[fi++];triF(pm,f).forEach(t=>{const v=t.map(i=>pm.v[f[i]]);if(cPlane(...v))tris.push({v,uv:t.map(i=>uv[i])})})});
+  o.updateMatrixWorld(true);const to=v=>{const w=o.localToWorld(new V3(...v));return[w.x,w.y,w.z].map((x,k)=>(x-mc.cen[k])*mc.kk[k])},L=o.userData.bones||[],mid=(a,b)=>a.map((x,k)=>(x+b[k])/2);
+  let T=tris;if(L.length)for(let n=0;n<3&&T.length*4<=18000;n++)T=T.flatMap(({v:[a,b,c],uv:[x,y,z]})=>{const d=mid(a,b),e=mid(b,c),f=mid(c,a),p=mid(x,y),q=mid(y,z),r=mid(z,x);return[{v:[a,d,f],uv:[x,p,r]},{v:[d,b,e],uv:[p,y,q]},{v:[f,e,c],uv:[r,q,z]},{v:[d,e,f],uv:[p,q,r]}]});
+  const P=[],N=[],U=[],X=[];T.forEach((t,k)=>{const nn=cPlane(...t.v).n;t.v.forEach((v,j)=>{P.push(...v.map(F));N.push(...nn.map(F));U.push(...t.uv[j].map(F));X.push(k*3+j)})});
+  const gid=nid(),mod=nid();
+  obj.push('Geometry: '+gid+', "Geometry::'+o.name+'", "Mesh" {\n'+A('Vertices',P)+A('PolygonVertexIndex',X.map((x,k)=>k%3==2?-x-1:x))+'GeometryVersion: 124\nLayerElementNormal: 0 {\n Version: 101\n Name: ""\n MappingInformationType: "ByPolygonVertex"\n ReferenceInformationType: "Direct"\n'+A('Normals',N)+'}\nLayerElementUV: 0 {\n Version: 101\n Name: "UVMap"\n MappingInformationType: "ByPolygonVertex"\n ReferenceInformationType: "IndexToDirect"\n'+A('UV',U)+A('UVIndex',X)+'}\nLayer: 0 {\n Version: 100\n LayerElement: {\n  Type: "LayerElementNormal"\n  TypedIndex: 0\n }\n LayerElement: {\n  Type: "LayerElementUV"\n  TypedIndex: 0\n }\n}\n}\n');
+  obj.push('Model: '+mod+', "Model::'+o.name+'", "Mesh" {\n Version: 232\n Shading: T\n Culling: "CullingOff"\n}\n');con.push('C: "OO",'+mod+',0','C: "OO",'+gid+','+mod);
+  if(!L.length)return;
+  const all=T.flatMap(t=>t.v),size=Math.max(...[0,1,2].map(k=>Math.max(...all.map(v=>v[k]))-Math.min(...all.map(v=>v[k])))),R=size*.2,top=all.reduce((m,v)=>v[1]>m[1]?v:m,all[0]);
+  const J=[{n:o.name+'_Root',h:top,p:-1},...L.map((b,i)=>({n:o.name+'_B'+(i+1)+'_i'+b.inf,h:to(b.h),t:to(b.t),p:b.p+1}))];
+  const dist=(p,a,b)=>{const d=b.map((x,k)=>x-a[k]),t=Math.max(0,Math.min(1,d.reduce((s,x,k)=>s+x*(p[k]-a[k]),0)/(d.reduce((s,x)=>s+x*x,0)||1)));return Math.hypot(...p.map((x,k)=>x-a[k]-d[k]*t))};
+  const W=J.map(()=>({i:[],w:[]}));
+  for(let k=0;k<P.length/3;k++){const p=[P[k*3],P[k*3+1],P[k*3+2]],c=[[0,1/R**4],...J.slice(1).map((j,i)=>[i+1,1/(dist(p,j.h,j.t)**4+1e-9)])].sort((a,b)=>b[1]-a[1]).slice(0,4),sum=c.reduce((s,x)=>s+x[1],0);c.forEach(([j,w])=>{if(w/sum>.01){W[j].i.push(k);W[j].w.push(F(w/sum))}})}
+  const skin=nid(),ids=J.map(()=>nid());obj.push('Deformer: '+skin+', "Deformer::", "Skin" {\n Version: 101\n Link_DeformAcuracy: 50\n}\n');con.push('C: "OO",'+skin+','+gid);
+  const M=h=>[1,0,0,0,0,1,0,0,0,0,1,0,...h.map(F),1];
+  J.forEach((j,i)=>{const na=nid(),ph=j.p<0?[0,0,0]:J[j.p].h,cl=nid();
+   obj.push('NodeAttribute: '+na+', "NodeAttribute::", "LimbNode" {\n TypeFlags: "Skeleton"\n}\n','Model: '+ids[i]+', "Model::'+j.n+'", "LimbNode" {\n Version: 232\n Properties70: {\n  P: "Lcl Translation", "Lcl Translation", "", "A",'+j.h.map((x,k)=>F(x-ph[k])).join(',')+'\n }\n Shading: Y\n Culling: "CullingOff"\n}\n');
+   con.push('C: "OO",'+na+','+ids[i],'C: "OO",'+ids[i]+','+(j.p<0?0:ids[j.p]));
+   obj.push('Deformer: '+cl+', "SubDeformer::'+j.n+'", "Cluster" {\n Version: 100\n UserData: "", ""\n'+A('Indexes',W[i].i)+A('Weights',W[i].w)+A('Transform',M([0,0,0]))+A('TransformLink',M(j.h))+'}\n');
+   con.push('C: "OO",'+cl+','+skin,'C: "OO",'+ids[i]+','+cl)})});
+ return'; FBX 7.4.0 project file\nFBXHeaderExtension: {\n FBXHeaderVersion: 1003\n FBXVersion: 7400\n Creator: "Mini Modeler 3D"\n}\nGlobalSettings: {\n Version: 1000\n Properties70: {\n  P: "UpAxis", "int", "Integer", "",1\n  P: "UpAxisSign", "int", "Integer", "",1\n  P: "FrontAxis", "int", "Integer", "",2\n  P: "FrontAxisSign", "int", "Integer", "",1\n  P: "CoordAxis", "int", "Integer", "",0\n  P: "CoordAxisSign", "int", "Integer", "",1\n  P: "UnitScaleFactor", "double", "Number", "",1\n }\n}\nDefinitions: {\n Version: 100\n Count: '+(id-1000)+'\n}\nObjects: {\n'+obj.join('')+'}\nConnections: {\n'+con.join('\n')+'\n}\n'}
+
 const xdataOld=xdata;
-xdata=async function(){if(xf=='rbxm'||xf=='rbxlx'){const t=rbxData();toast('Arquivo gerado: as meshes precisam de um MeshId (asset enviado ao Roblox).');return{text:t,bytes:new TextEncoder().encode(t)}}
+xdata=async function(){if(xf=='fbx'){const t=fbxData();toast('FBX gerado: a textura continua separada (exporte a Textura PNG).');return{text:t,bytes:new TextEncoder().encode(t)}}
+ if(xf=='rbxm'||xf=='rbxlx'){const t=rbxData();toast('Arquivo gerado: as meshes precisam de um MeshId (asset enviado ao Roblox).');return{text:t,bytes:new TextEncoder().encode(t)}}
  if(xf!='glb'||!xm)return xdataOld();
  if(!mc)mc=buildMerged(XR,XS);
  const pm=mc.mo.userData.pm,grp=new THREE.Group(),mat=new THREE.MeshStandardMaterial({map:new THREE.CanvasTexture(mc.canvas),color:0xffffff,roughness:.9,metalness:0});hbMsg=[];let fi=0,n=0;
