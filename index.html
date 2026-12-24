@@ -1147,7 +1147,7 @@ function hWhole(name,tris,mat){const g=new THREE.BufferGeometry();g.setAttribute
 function skinPieces(o,tris,mat){const to=v=>{const w=o.localToWorld(new V3(...v));return[w.x,w.y,w.z].map((x,k)=>(x-mc.cen[k])*mc.kk[k])};o.updateMatrixWorld(true);
  const L=o.userData.bones,seg=L.map(b=>[to(b.h),to(b.t)]),mid=(a,b)=>a.map((x,k)=>(x+b[k])/2);
  let T=tris.map(t=>({v:t.v,uv:t.uv}));for(let n=0;n<2&&T.length*4<=12000;n++)T=T.flatMap(({v:[a,b,c],uv:[x,y,z]})=>{const d=mid(a,b),e=mid(b,c),f=mid(c,a),p=mid(x,y),q=mid(y,z),r=mid(z,x);return[{v:[a,d,f],uv:[x,p,r]},{v:[d,b,e],uv:[p,y,q]},{v:[f,e,c],uv:[r,q,z]},{v:[d,e,f],uv:[p,q,r]}]});
- const all=T.flatMap(t=>t.v),size=Math.max(...[0,1,2].map(k=>Math.max(...all.map(v=>v[k]))-Math.min(...all.map(v=>v[k])))),R=size*.2,SZ=size.toFixed(2);
+ const all=T.flatMap(t=>t.v),size=Math.max(...[0,1,2].map(k=>Math.max(...all.map(v=>v[k]))-Math.min(...all.map(v=>v[k])))),R=size*3,SZ=size.toFixed(2);
  const dist=(p,[a,b])=>{const d=b.map((x,k)=>x-a[k]),t=Math.max(0,Math.min(1,d.reduce((s,x,k)=>s+x*(p[k]-a[k]),0)/(d.reduce((s,x)=>s+x*x,0)||1)));return Math.hypot(...p.map((x,k)=>x-a[k]-d[k]*t))};
  const G=new THREE.Group(),buckets=new Map();
  T.forEach(t=>{const c=[0,1,2].map(k=>(t.v[0][k]+t.v[1][k]+t.v[2][k])/3);let bi=-1,bd=R;seg.forEach((s,i)=>{const d=dist(c,s);if(d<bd){bd=d;bi=i}});if(!buckets.has(bi))buckets.set(bi,[]);buckets.get(bi).push(t)});
@@ -1158,8 +1158,23 @@ function skinPieces(o,tris,mat){const to=v=>{const w=o.localToWorld(new V3(...v)
    m.name=o.name+'_s'+SZ+'_B'+(bi+1)+'_p'+(L[bi].p+1)+'_i'+L[bi].inf+'_h'+[0,1,2].map(k=>f2(h[k]-c[k])).join('_')}
   G.add(m)});return G}
 
+/* ---------- RBXM / RBXLX (XML do Roblox) ---------- */
+XF.rbxm={n:'Roblox Model (.rbxm)',e:'rbxm'};XF.rbxlx={n:'Roblox Place (.rbxlx)',e:'rbxlx'};XF.obj.n='OBJ';
+function rbxData(){if(!mc)mc=buildMerged(XR,XS);let n=0;const f=v=>(+v).toFixed(4),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+ const S=(k,v)=>'<string name="'+k+'">'+esc(v)+'</string>',B=(k,v)=>'<bool name="'+k+'">'+v+'</bool>';
+ const CF=(x,y,z)=>'<CoordinateFrame name="CFrame"><X>'+f(x)+'</X><Y>'+f(y)+'</Y><Z>'+f(z)+'</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>';
+ const I=(c,p,k)=>'<Item class="'+c+'" referent="RBX'+(++n)+'"><Properties>'+p+'</Properties>'+(k||'')+'</Item>';
+ const models=root.children.filter(o=>o.visible&&!isRef(o)).map(o=>{o.updateMatrixWorld(true);
+  const to=v=>{const w=o.localToWorld(new V3(...v));return[w.x,w.y,w.z].map((x,k)=>(x-mc.cen[k])*mc.kk[k])},P=o.userData.pm.v.map(to),
+   mn=[0,1,2].map(k=>Math.min(...P.map(p=>p[k]))),mx=[0,1,2].map(k=>Math.max(...P.map(p=>p[k]))),c=mn.map((a,k)=>(a+mx[k])/2),L=o.userData.bones||[],hd=L.map(b=>to(b.h));
+  const kids=par=>L.map((b,i)=>[b,i]).filter(([b])=>b.p==par).map(([b,i])=>{const base=par<0?c:hd[par];return I('Bone',S('Name',o.name+'_B'+(i+1)+'_i'+b.inf)+CF(hd[i][0]-base[0],hd[i][1]-base[1],hd[i][2]-base[2]),kids(i))}).join('');
+  const mesh=I('MeshPart',S('Name',o.name)+CF(...c)+'<Vector3 name="size"><X>'+f(mx[0]-mn[0])+'</X><Y>'+f(mx[1]-mn[1])+'</Y><Z>'+f(mx[2]-mn[2])+'</Z></Vector3>'+B('Anchored',false)+B('CanCollide',false)+'<Content name="MeshId"><url></url></Content>',kids(-1));
+  return I('Model',S('Name',o.name),mesh)}).join('');
+ return'<roblox version="4">'+(xf=='rbxlx'?I('Workspace',S('Name','Workspace'),models):models)+'</roblox>'}
+
 const xdataOld=xdata;
-xdata=async function(){if(xf!='glb'||!xm)return xdataOld();
+xdata=async function(){if(xf=='rbxm'||xf=='rbxlx'){const t=rbxData();toast('Arquivo gerado: as meshes precisam de um MeshId (asset enviado ao Roblox).');return{text:t,bytes:new TextEncoder().encode(t)}}
+ if(xf!='glb'||!xm)return xdataOld();
  if(!mc)mc=buildMerged(XR,XS);
  const pm=mc.mo.userData.pm,grp=new THREE.Group(),mat=new THREE.MeshStandardMaterial({map:new THREE.CanvasTexture(mc.canvas),color:0xffffff,roughness:.9,metalness:0});hbMsg=[];let fi=0,n=0;
  root.children.filter(o=>o.visible&&!isRef(o)).forEach(o=>{const tris=[];
