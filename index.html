@@ -658,11 +658,29 @@ function spartBar(c,add,sp){const g=document.createElement('div');g.className='s
  add('Inserir','plus',spartInsert);add('Editável','dup',spartEdit);sp();add('Sair','x',()=>{S.smoothp=false;renderCtx()})}
 
 /* ---------- Rig Creator: R6 da Roblox em tamanho real (1 unidade = 1 stud) ---------- */
-function rigR6(){const old=root.children.filter(o=>o.userData.rigref);old.forEach(o=>root.remove(o));
- const G='#c9ccd3',head=mkLathe([[.001,-.6],[.3,-.58],[.5,-.5],[.6,-.3],[.6,.3],[.5,.5],[.3,.58],[.001,.6]],32),
-  parts=[['Head',head,0,4.6,0,1],['Torso',mkBox(2,2,1),0,3,0],['LeftArm',mkBox(1,2,1),-1.5,3,0],['RightArm',mkBox(1,2,1),1.5,3,0],['LeftLeg',mkBox(1,2,1),-.5,1,0],['RightLeg',mkBox(1,2,1),.5,1,0]];
- const objs=parts.map(([n,pm,x,y,z,sm])=>{const o=mkObj(pm,G);o.name='R6_'+n;o.position.set(x,y,z);o.userData.rigref=true;if(sm){o.userData.smooth=true;build(o)}root.add(o);syncAll(o);return o});
- push({u:()=>{objs.forEach(o=>root.remove(o));old.forEach(o=>root.add(o))},r:()=>{old.forEach(o=>root.remove(o));objs.forEach(o=>root.add(o))}});renderOutliner();updOv();toast('Rig R6 em tamanho real (5 studs de altura, 1 unidade = 1 stud). Ele não vai na exportação.')}
+/* Rig R6: carrega o GLB do dummy (GitHub) e deixa na escala do Roblox (5 studs de altura) */
+const RIGFILE='roblox_r6 (1).glb';let RIGBUF=null;
+function rigUrl(u){u=(u||'').trim();let m=u.match(/github\.com\/([^\/]+)\/([^\/#?\s]+)\/(?:blob|raw)\/([^\/]+)\/([^?#]+)/);
+ if(m)return'https://raw.githubusercontent.com/'+m[1]+'/'+m[2]+'/'+m[3]+'/'+m[4].replace(/ /g,'%20');
+ m=u.match(/github\.com\/([^\/]+)\/([^\/#?\s]+)/);if(m)return'https://raw.githubusercontent.com/'+m[1]+'/'+m[2].replace(/\.git$/,'')+'/main/'+encodeURIComponent(RIGFILE);
+ return u.replace(/ /g,'%20')}
+async function rigLoad(u){const r=await fetch(rigUrl(u));if(!r.ok)throw new Error('HTTP '+r.status);return r.arrayBuffer()}
+function rigR6(){if(RIGBUF){rigSpawn(RIGBUF);return}let u='';try{u=localStorage.getItem('mm3dRigUrl')||''}catch(e){}
+ if(!u){rigAsk('');return}toast('Baixando o R6...');rigLoad(u).then(b=>{RIGBUF=b;rigSpawn(b)}).catch(()=>rigAsk(u))}
+function rigAsk(u){const b=modal(`<div class="h">Rig R6</div><div class="note">Cole o link do seu repositório do GitHub (ou do arquivo ${esc(RIGFILE)}). Ele fica salvo neste aparelho.</div><input type="text" id="ru" placeholder="https://github.com/usuario/repositorio" value="${esc(u)}"><div class="row"><button class="bt ac" id="rg">Baixar e usar</button><button class="bt" id="rf">Escolher arquivo</button></div><div class="note" id="rn"></div><button class="bt" id="rx">Fechar</button>`);
+ const q=x=>b.querySelector(x),say=t=>q('#rn').textContent=t;
+ q('#rg').onclick=async()=>{const v=q('#ru').value.trim();if(!v)return;say('Baixando...');try{const buf=await rigLoad(v);try{localStorage.setItem('mm3dRigUrl',v)}catch(e){}RIGBUF=buf;closeModal();rigSpawn(buf)}catch(e){say('Não consegui baixar ('+((e&&e.message)||e)+'). Confira o link e se o repositório é público, ou use Escolher arquivo.')}};
+ const fi=document.createElement('input');fi.type='file';fi.accept='.glb,.gltf';fi.onchange=async()=>{const f=fi.files[0];if(!f)return;RIGBUF=await f.arrayBuffer();closeModal();rigSpawn(RIGBUF)};
+ q('#rf').onclick=()=>fi.click();q('#rx').onclick=closeModal}
+function rigSpawn(buf){readModel('r6.glb',buf.slice(0)).then(parts=>{parts=(parts||[]).filter(p=>p.F&&p.F.length);if(!parts.length)throw new Error('o arquivo não tem malha');
+ const Ps=[...new Set(parts.map(p=>p.P))],mn=[1e18,1e18,1e18],mx=[-1e18,-1e18,-1e18];
+ parts.forEach(p=>p.F.forEach(f=>f.forEach(i=>{for(let k=0;k<3;k++){const c=p.P[i*3+k];if(c<mn[k])mn[k]=c;if(c>mx[k])mx[k]=c}})));
+ const sc=5/((mx[1]-mn[1])||1),cx=(mn[0]+mx[0])/2,cz=(mn[2]+mx[2])/2;
+ Ps.forEach(P=>{for(let i=0;i<P.length;i+=3){P[i]=(P[i]-cx)*sc;P[i+1]=(P[i+1]-mn[1])*sc;P[i+2]=(P[i+2]-cz)*sc}});
+ const old=root.children.filter(o=>o.userData.rigref);old.forEach(o=>root.remove(o));
+ const objs=parts.map(p=>{const o=mkObj(weld(p.P,p.F),p.color||'#c9ccd3');o.name='R6_'+String(p.name||'Parte').replace(/[^\w]+/g,'_').slice(0,24);o.userData.rigref=true;syncAll(o);root.add(o);return o});
+ push({u:()=>{objs.forEach(o=>root.remove(o));old.forEach(o=>root.add(o))},r:()=>{old.forEach(o=>root.remove(o));objs.forEach(o=>root.add(o))}});
+ renderOutliner();updOv();frameAll(false);toast('Rig R6 carregado: 5 studs de altura, 1 unidade = 1 stud. Ele não vai na exportação.')}).catch(e=>toast('Erro no R6: '+((e&&e.message)||e)))}
 
 /* ---------- Cloth Brush: arraste o dedo no modelo e a malha se comporta como tecido ---------- */
 function vnorm(pm){const n=pm.v.map(()=>[0,0,0]);pm.f.forEach(f=>{const q=faceN(pm,f);f.forEach(i=>{n[i][0]+=q.x;n[i][1]+=q.y;n[i][2]+=q.z})});n.forEach(a=>{const l=Math.hypot(a[0],a[1],a[2])||1;a[0]/=l;a[1]/=l;a[2]/=l});return n}
