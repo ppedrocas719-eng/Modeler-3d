@@ -250,7 +250,7 @@ function pickColor(init,onCh,onDone){init='#'+new THREE.Color(init).getHexString
 const R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));document.body.prepend(R.domElement);
 R.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();toast('Contexto WebGL perdido, recarregue a página')});
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x14171c);
-const cam=new THREE.PerspectiveCamera(50,1,.04,400),root=new THREE.Group();scene.add(root);
+const cam=new THREE.PerspectiveCamera(50,1,.005,400),root=new THREE.Group();scene.add(root);
 scene.add(new THREE.HemisphereLight(0xffffff,0x3b4252,.9));
 const dl=new THREE.DirectionalLight(0xffffff,.85);dl.position.set(4,8,5);scene.add(dl);
 const sfloor=new THREE.Mesh(new THREE.PlaneGeometry(60,60),new THREE.ShadowMaterial({opacity:.35}));sfloor.rotation.x=-Math.PI/2;sfloor.position.y=.002;sfloor.receiveShadow=true;sfloor.visible=false;sfloor.raycast=()=>{};scene.add(sfloor);
@@ -265,7 +265,7 @@ addEventListener('resize',resize);resize();
 function focus(){let r=3;tgG.set(0,.5,0);const o=S.sel;if(o){if(S.mode=='edit'&&S.vs.size){tgG.copy(selCenter());r=2.5}else{tgG.copy(o.position);o.geometry.computeBoundingSphere();r=o.geometry.boundingSphere.radius*Math.max(o.scale.x,o.scale.y,o.scale.z)*2.8}}radG=Math.max(1.5,r)}
 function frameAll(now){const b=new THREE.Box3();root.children.forEach(o=>{o.updateMatrixWorld(true);b.expandByObject(o)});if(b.isEmpty())return;const c=b.getCenter(new V3()),r=b.getSize(new V3()).length()/2;tgG.copy(c);radG=Math.max(2.5,r*2.3);if(now){tg.copy(tgG);rad=radG;th=thG=.8;ph=phG=1.1}}
 function view(n){if(n=='f'){thG=0;phG=Math.PI/2}else if(n=='t'){phG=.05;thG=0}else{thG=Math.PI/2;phG=Math.PI/2}}
-const zoom=f=>radG=Math.min(80,Math.max(.8,radG*f));
+const zoom=f=>{const nr=radG*f;if(f<1&&nr<.5){const fw=new V3();cam.getWorldDirection(fw);tgG.addScaledVector(fw,radG*(1-f)+radG-.5);radG=.5;return}radG=Math.min(80,Math.max(.5,nr))};
 function pan(dx,dy){const k=radG*.0018,r=new V3().setFromMatrixColumn(cam.matrix,0),u=new V3().setFromMatrixColumn(cam.matrix,1);tgG.addScaledVector(r,-dx*k).addScaledVector(u,dy*k)}
 
 /* ---------- estado ---------- */
@@ -780,15 +780,35 @@ function inset(){if(!needEdit())return;const o=S.sel,pm=o.userData.pm,sf=selFace
  pm.f.forEach((f,fi)=>{if(!set.has(fi)){nf.push(f);nm.push(pm.m[fi]);return}const c=cen(pm,f),nv=f.map(i=>{const p=pm.v[i];pm.v.push([c.x+(p[0]-c.x)*.65,c.y+(p[1]-c.y)*.65,c.z+(p[2]-c.z)*.65]);return pm.v.length-1});
   for(let k=0;k<f.length;k++){const j=(k+1)%f.length;nf.push([f[k],f[j],nv[j],nv[k]]);nm.push(pm.m[fi])}nf.push(nv);nm.push(pm.m[fi]);nv.forEach(v=>ns.push(v))});
  pm.f=nf;pm.m=nm;S.vs=new Set(ns);topo(o);commit(b);toast('Recuo feito: agora extrude ou escale')}
+/* ---------- Loop cut estilo Blender: nº de cortes, deslocamento, distância, giro 90° + cortes paralelos por plano ---------- */
+const LC={n:2,slide:0,span:80,rot:false},MCUT={ax:'y',rot:0,n:3,dist:20,off:0};
 function loopCut(){if(!needEdit())return;const o=S.sel,pm=o.userData.pm,sel=[...S.vs],em=emap(pm);
  if(sel.length!=2||!em.has(ek(sel[0],sel[1]))){toast('Selecione UMA aresta (modo Aresta)');return}
- const b=cl(pm),e0=ek(sel[0],sel[1]),q=[e0],ring=new Set(q),quads=new Set();
+ const b=cl(pm);let e0=ek(sel[0],sel[1]);
+ if(LC.rot){const fi=(em.get(e0)||[]).find(i=>pm.f[i].length==4);if(fi===undefined){toast('Sem face quadrada para girar o corte');return}const f=pm.f[fi],[a,c]=e0.split(',').map(Number);let k=-1;for(let i=0;i<4;i++){const p=f[i],r=f[(i+1)%4];if((p==a&&r==c)||(p==c&&r==a))k=i}e0=ek(f[(k+1)%4],f[(k+2)%4])}
+ const q=[e0],ring=new Set(q),quads=new Set();
  while(q.length){const e=q.pop(),[a,c]=e.split(',').map(Number);(em.get(e)||[]).forEach(fi=>{const f=pm.f[fi];if(f.length!=4||quads.has(fi))return;let k=-1;for(let i=0;i<4;i++){const p=f[i],r=f[(i+1)%4];if((p==a&&r==c)||(p==c&&r==a))k=i}if(k<0)return;quads.add(fi);const o2=ek(f[(k+2)%4],f[(k+3)%4]);if(!ring.has(o2)){ring.add(o2);q.push(o2)}})}
- const mid=new Map(),mv=(a,c)=>{const k=ek(a,c);if(!mid.has(k)){const p=pm.v[a],r=pm.v[c];pm.v.push([(p[0]+r[0])/2,(p[1]+r[1])/2,(p[2]+r[2])/2]);mid.set(k,pm.v.length-1)}return mid.get(k)};
+ const N=LC.n,T=[];for(let i=1;i<=N;i++)T.push(Math.max(.02,Math.min(.98,.5+LC.slide/100+(N==1?0:(LC.span/100)*((i-1)/(N-1)-.5)))));
+ const mid=new Map(),nvs=new Set(),mvt=(a,c,t)=>{const key=a<c?a+','+c+'|'+t.toFixed(5):c+','+a+'|'+(1-t).toFixed(5);if(!mid.has(key)){const p=pm.v[a],r=pm.v[c];pm.v.push([p[0]+(r[0]-p[0])*t,p[1]+(r[1]-p[1])*t,p[2]+(r[2]-p[2])*t]);mid.set(key,pm.v.length-1);nvs.add(pm.v.length-1)}return mid.get(key)};
  const nf=[],nm=[];pm.f.forEach((f,fi)=>{if(!quads.has(fi)){nf.push(f);nm.push(pm.m[fi]);return}
   let k=0;for(let i=0;i<4;i++){if(ring.has(ek(f[i],f[(i+1)%4]))&&!ring.has(ek(f[(i+1)%4],f[(i+2)%4]))){k=i;break}}
-  const a0=f[k],a1=f[(k+1)%4],a2=f[(k+2)%4],a3=f[(k+3)%4],m01=mv(a0,a1),m23=mv(a2,a3);nf.push([a0,m01,m23,a3],[m01,a1,a2,m23]);nm.push(pm.m[fi],pm.m[fi])});
- pm.f=nf;pm.m=nm;S.vs=new Set(mid.values());S.sub='e';S.orient=0;topo(o);commit(b);renderCtx();toast('Anel criado e selecionado: use Escalar (cubo central)')}
+  const a0=f[k],a1=f[(k+1)%4],a2=f[(k+2)%4],a3=f[(k+3)%4],s1=[a0,...T.map(t=>mvt(a0,a1,t)),a1],s2=[a3,...T.map(t=>mvt(a3,a2,t)),a2];
+  for(let i=0;i<=N;i++){nf.push([s1[i],s1[i+1],s2[i+1],s2[i]]);nm.push(pm.m[fi])}});
+ pm.f=nf;pm.m=nm;S.vs=nvs;S.sub='e';S.orient=0;topo(o);commit(b);renderCtx();toast(N+' corte(s) criado(s)')}
+function openLoopCut(){if(!needEdit())return;if(S.vs.size!=2){toast('Selecione UMA aresta (modo Aresta) e toque em Cortar anel');return}
+ const b=modal(`<div class="h">Cortar anel (Loop Cut)</div><div class="f">Cortes<input type="range" id="lc1" min="1" max="20" value="${LC.n}"></div><div class="f">Deslocar<input type="range" id="lc2" min="-45" max="45" value="${LC.slide}"></div><div class="f">Distância<input type="range" id="lc3" min="5" max="100" value="${LC.span}"></div><div class="row"><button class="chip${LC.rot?' on':''}" id="lc4">Girar 90°</button></div><div class="note" id="lcn"></div><div class="row"><button class="bt" id="lcx">Cancelar</button><button class="bt ac" id="lco">Aplicar</button></div>`);
+ const q=x=>b.querySelector(x),say=()=>q('#lcn').textContent=LC.n+' corte(s) · deslocar '+LC.slide+'% · distância entre cortes '+LC.span+'%';say();
+ [['#lc1','n'],['#lc2','slide'],['#lc3','span']].forEach(([id,k])=>q(id).oninput=e=>{LC[k]=+e.target.value;say()});q('#lc4').onclick=()=>{LC.rot=!LC.rot;q('#lc4').classList.toggle('on',LC.rot)};q('#lcx').onclick=closeModal;q('#lco').onclick=()=>{closeModal();loopCut()}}
+function multiCut(){const o=S.sel;if(!o)return;const pm=o.userData.pm,b=cl(pm),k='xyz'.indexOf(MCUT.ax),nv=new V3(+(k==0),+(k==1),+(k==2)).applyQuaternion(new THREE.Quaternion().setFromAxisAngle(new V3(+(k==1),+(k==2),+(k==0)),MCUT.rot*Math.PI/180)).normalize();
+ let dm=1e18,dM=-1e18;pm.v.forEach(p=>{const d=nv.x*p[0]+nv.y*p[1]+nv.z*p[2];if(d<dm)dm=d;if(d>dM)dM=d});const ext=dM-dm,c=(dm+dM)/2+ext*MCUT.off/100,sp=ext*MCUT.dist/100;let done=0,last=null;
+ for(let i=0;i<MCUT.n;i++){const d=c+(i-(MCUT.n-1)/2)*sp;if(d<=dm+1e-4||d>=dM-1e-4)continue;const r=bisect(pm,new THREE.Plane(nv.clone(),-d),0);if(r){done++;last=r.sel}}
+ if(!done){setPM(o,b);toast('Nenhum corte atravessou o modelo');return}
+ S.vs=new Set(last||[]);if(S.mode=='edit')S.sub='e';topo(o);commit(b);toast(done+' corte(s) feito(s)')}
+function openMultiCut(){if(!S.sel){toast('Selecione um objeto');return}
+ const b=modal(`<div class="h">Cortes paralelos</div><div class="row" id="mca"></div><div class="f">Rotação<input type="range" id="mc1" min="-90" max="90" value="${MCUT.rot}"></div><div class="f">Cortes<input type="range" id="mc2" min="1" max="40" value="${MCUT.n}"></div><div class="f">Distância<input type="range" id="mc3" min="1" max="50" value="${MCUT.dist}"></div><div class="f">Posição<input type="range" id="mc4" min="-50" max="50" value="${MCUT.off}"></div><div class="note" id="mcn"></div><div class="row"><button class="bt" id="mcx">Cancelar</button><button class="bt ac" id="mco">Aplicar</button></div>`);
+ const q=x=>b.querySelector(x),say=()=>q('#mcn').textContent='Eixo '+MCUT.ax.toUpperCase()+' · giro '+MCUT.rot+'° · '+MCUT.n+' cortes · distância '+MCUT.dist+'% · posição '+MCUT.off+'%';say();
+ ['x','y','z'].forEach(a=>{const c=document.createElement('button');c.className='chip'+(a==MCUT.ax?' on':'');c.textContent=a.toUpperCase();c.onclick=()=>{MCUT.ax=a;[...q('#mca').children].forEach(x=>x.classList.toggle('on',x===c));say()};q('#mca').appendChild(c)});
+ [['#mc1','rot'],['#mc2','n'],['#mc3','dist'],['#mc4','off']].forEach(([id,k])=>q(id).oninput=e=>{MCUT[k]=+e.target.value;say()});q('#mcx').onclick=closeModal;q('#mco').onclick=()=>{closeModal();multiCut()}}
 function selLoop(){if(!needEdit())return;const pm=S.sel.userData.pm,sel=[...S.vs],em=emap(pm);if(sel.length<2||!em.has(ek(sel[0],sel[1]))){toast('Selecione UMA aresta (modo Aresta)');return}
  const adj=new Map();edgeList(pm).forEach(([a,c])=>{if(!adj.has(a))adj.set(a,new Set());if(!adj.has(c))adj.set(c,new Set());adj.get(a).add(c);adj.get(c).add(a)});
  const go=(a,c)=>{const out=[],seen=new Set([a,c]);let p=a,x=c,g=0;while(g++<600){const near=new Set();(em.get(ek(p,x))||[]).forEach(fi=>{if(pm.f[fi].length<=4)pm.f[fi].forEach(v=>near.add(v))});const cand=[...adj.get(x)].filter(v=>!near.has(v));if(cand.length!=1||seen.has(cand[0]))break;out.push(cand[0]);seen.add(cand[0]);p=x;x=cand[0]}return out};
@@ -933,7 +953,7 @@ function startDrag(e,u){const axis=u.axis;setRay(e);const piv=G.position.clone()
  else{D.pl=axis==3?new THREE.Plane().setFromNormalAndCoplanarPoint(cam.getWorldDirection(new V3()).negate(),piv):new THREE.Plane().setFromNormalAndCoplanarPoint(D.d,piv);D.p0=ray.ray.intersectPlane(D.pl,new V3())||piv.clone()}
  hl(axis)}
 function propList(vs,sw){const o=S.sel,pm=o.userData.pm,R=S.pr,sel=new Set(vs),out=[],cn=sw.reduce((a,p)=>a.add(p.clone()),new V3()).divideScalar(sw.length||1),use=sw.length>400?[cn]:sw;
- pm.v.forEach((p,i)=>{if(sel.has(i))return;const w=o.localToWorld(new V3(p[0],p[1],p[2]));let d=1e9;for(const q of use){const x=w.distanceTo(q);if(x<d)d=x}const t=d/R;if(t>=1)return;const k=1-t*t;out.push([i,k*k,w])});return out}
+ pm.v.forEach((p,i)=>{if(sel.has(i))return;const w=o.localToWorld(new V3(p[0],p[1],p[2]));let d=1e9;for(const q of use){const x=w.distanceTo(q);if(x<d)d=x}const t=d/R;if(t>=1)return;const k=S.pf=='lin'?1-t:S.pf=='sharp'?(1-t)**3:(1-t*t)**2;out.push([i,k,w])});return out}
 function applyEdit(fw){const o=S.sel,pm=o.userData.pm;D.vs.forEach((i,j)=>{const l=o.worldToLocal(fw(D.sw[j]));pm.v[i]=[l.x,l.y,l.z]});if(D.px)D.px.forEach(([i,w0,p])=>{const l=o.worldToLocal(p.clone().lerp(fw(p),w0));pm.v[i]=[l.x,l.y,l.z]});build(o);updOv()}
 function doDrag(e){setRay(e);const sn=S.snap||A.on||e.shiftKey,ed=S.mode=='edit';let txt='';D.moved=true;const piv=D.piv;
  if(D.tool=='move'){const dv=new V3();
@@ -1047,11 +1067,11 @@ function renderCtx(){const c=$('#ctx');c.innerHTML='';c.style.display=S.mode=='s
  else if(S.fxm&&S.mode=='edit'){fxBar(c,add,sp)}
  else if(S.knife&&(S.mode=='obj'||S.mode=='edit')){knifeBar(c,add,sp)}
  else if(S.mode=='obj'){[['Cubo','cube'],['Esfera','sphere'],['Cilindro','cylinder'],['Cone','cone'],['Placa','plane'],['Barril','barrel'],['Torus','torus'],['Pedra','rock']].forEach(([l,k])=>add(l,k,()=>addObj(k)));sp();
-  add('Bones','rig',()=>{if(!S.sel){toast('Selecione um objeto');return}S.bones=true;BS=-1;drawBones();renderCtx();updG();toast('Arraste sobre o modelo para desenhar um bone')});add('Smooth','sphere',startSmoothParts);add('Rig R6','rig',rigR6);add('Animator','clock',animEnter);add('Rig Editor','prop',rigEdEnter);add('Cloth','cloth',startCloth);add('Union','union',startUnion);add('Faca','knife',startKnife);add('Curva','curve',startCurve);add('Ref.','img',openRef);add('Subsurf','subsurf',subsurf);add('Relaxar','relax',relax);add('Espelhar','mirror',openMirror);add('Importar','imp',openImport);add('Duplicar','dup',dupObj);add('Excluir','del',delObj);matBtn();add('Cavity','cavity',openCavity);add('Wear','wear',openWear);add('Suave','smooth',toggleSmooth,S.sel&&S.sel.userData.smooth);add('Grade','wire',toggleWire,S.sel&&S.sel.userData.wire)}
+  add('Bones','rig',()=>{if(!S.sel){toast('Selecione um objeto');return}S.bones=true;BS=-1;drawBones();renderCtx();updG();toast('Arraste sobre o modelo para desenhar um bone')});add('Smooth','sphere',startSmoothParts);add('Rig R6','rig',rigR6);add('Animator','clock',animEnter);add('Rig Editor','prop',rigEdEnter);add('Cloth','cloth',startCloth);add('Union','union',startUnion);add('Faca','knife',startKnife);add('Curva','curve',startCurve);add('Ref.','img',openRef);add('Subsurf','subsurf',subsurf);add('Relaxar','relax',relax);add('Espelhar','mirror',openMirror);add('Importar','imp',openImport);add('Cortes','subdiv',openMultiCut);add('Duplicar','dup',dupObj);add('Excluir','del',delObj);matBtn();add('Cavity','cavity',openCavity);add('Wear','wear',openWear);add('Suave','smooth',toggleSmooth,S.sel&&S.sel.userData.smooth);add('Grade','wire',toggleWire,S.sel&&S.sel.userData.wire)}
  else if(S.mode=='edit'){const g=document.createElement('div');g.className='sg';
   [['v','Vértice'],['e','Aresta'],['f','Face']].forEach(([k,l])=>{const b=document.createElement('button');b.textContent=l;if(S.sub==k)b.className='on';b.onclick=()=>{S.sub=k;renderCtx()};g.appendChild(b)});c.appendChild(g);sp();
   add('Somar','multi',()=>{S.multi=!S.multi;renderCtx()},S.multi);add('Tudo','all',selAll);add('Laço','loop',selLoop);sp();
-  add('Extrudar','extrude',extrude);add('Recuo','inset',inset);add('Cortar anel','ring',loopCut);add('Faca','knife',startKnife);add('Dividir','subdiv',subdiv);add('Subsurf','subsurf',subsurf);add('Relaxar','relax',relax);add('Espelhar','mirror',openMirror);add('Cloth','cloth',startCloth);add('Proporc.','prop',()=>{S.prop=!S.prop;renderCtx()},S.prop);if(S.prop){const e=document.createElement('label');e.className='sl';e.innerHTML='Raio<input type="range" min="1" max="30" value="'+Math.round(S.pr*10)+'">';e.querySelector('input').oninput=ev=>{S.pr=+ev.target.value/10};c.appendChild(e)}add('Mesclar','merge',merge);add('Criar face','face',fillFace);add('Inverter','flip',flip);add('Cavity','cavity',openCavity);add('Wear','wear',openWear);matBtn();add('Apagar','del',delF)}
+  add('Extrudar','extrude',extrude);add('Recuo','inset',inset);add('Cortar anel','ring',openLoopCut);add('Cortes','subdiv',openMultiCut);add('Faca','knife',startKnife);add('Dividir','subdiv',subdiv);add('Subsurf','subsurf',subsurf);add('Relaxar','relax',relax);add('Espelhar','mirror',openMirror);add('Cloth','cloth',startCloth);add('Proporc.','prop',()=>{S.prop=!S.prop;renderCtx()},S.prop);if(S.prop){const e=document.createElement('label');e.className='sl';e.innerHTML='Raio<input type="range" min="1" max="100" value="'+Math.round(S.pr*10)+'">';e.querySelector('input').oninput=ev=>{S.pr=+ev.target.value/10};c.appendChild(e);const fb=document.createElement('button');fb.className='chip';fb.textContent={smooth:'Suave',lin:'Linear',sharp:'Agudo'}[S.pf||'smooth'];fb.onclick=()=>{S.pf={smooth:'lin',lin:'sharp',sharp:'smooth'}[S.pf||'smooth'];renderCtx()};c.appendChild(fb)}add('Mesclar','merge',merge);add('Criar face','face',fillFace);add('Inverter','flip',flip);add('Cavity','cavity',openCavity);add('Wear','wear',openWear);matBtn();add('Apagar','del',delF)}
  else if(S.mode=='paint'){const tl=document.createElement('div');tl.className='sg';
   [['brush','Pincel'],['erase','Borracha'],['bucket','Balde'],['eye','Gota']].forEach(([k,l])=>{const b=document.createElement('button');b.textContent=l;if(S.pt==k)b.className='on';b.onclick=()=>{S.pt=k;renderCtx()};tl.appendChild(b)});c.appendChild(tl);sp();
   S.pal.forEach(col=>{const b=document.createElement('button');b.className='sw'+(S.sc==col&&!S.useImg?' on':'');b.style.background=col;b.onclick=()=>{S.sc=col;S.useImg=false;renderCtx()};c.appendChild(b)});
@@ -1574,7 +1594,8 @@ addEventListener('keydown',e=>{if(/INPUT/.test(e.target.tagName))return;const k=
  else if(k=='delete'||k=='backspace')S.mode=='edit'?delF():delObj();else if(k=='escape'){D?cancelDrag():(S.mode!='obj'?setMode('obj'):setSel(null))}});
 
 /* ---------- loop ---------- */
-function loop(){requestAnimationFrame(loop);updCam();updG();if(A.on)animTick();if(S.bones&&S.sel){S.sel.updateMatrixWorld();BG.matrix.copy(S.sel.matrixWorld);BG.matrixWorldNeedsUpdate=true}BG.visible=!!(S.bones&&S.sel);
+const PRG=new THREE.Mesh(new THREE.RingGeometry(.99,1,64),new THREE.MeshBasicMaterial({color:0xffb020,depthTest:false,transparent:true,opacity:.75,side:2}));PRG.renderOrder=1100;PRG.visible=false;scene.add(PRG);
+function loop(){requestAnimationFrame(loop);PRG.visible=!!(S.prop&&S.mode=='edit'&&S.sel&&S.vs.size);if(PRG.visible){PRG.position.copy(selCenter());PRG.scale.setScalar(S.pr);PRG.quaternion.copy(cam.quaternion)}updCam();updG();if(A.on)animTick();if(S.bones&&S.sel){S.sel.updateMatrixWorld();BG.matrix.copy(S.sel.matrixWorld);BG.matrixWorldNeedsUpdate=true}BG.visible=!!(S.bones&&S.sel);
  if(S.sel){OV.matrix.copy(S.sel.matrixWorld);OV.matrixWorldNeedsUpdate=true;scaleDots()}
  root.children.forEach(o=>{if(o.userData.dirty){o.userData.tex.needsUpdate=true;o.userData.dirty=false}});
  if(S.sel&&S.mode!='edit'&&$('#prop').classList.contains('open'))TR.forEach((t,r)=>[...'xyz'].forEach((k,j)=>{const i=INP[r][j];if(document.activeElement!==i){const v=(+t[1](S.sel,k)).toFixed(2);if(i.value!==v)i.value=v}}));
